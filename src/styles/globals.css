@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900;
+  }
+
+  /* 移动端安全区域支持 */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .pl-safe {
+    padding-left: env(safe-area-inset-left);
+  }
+
+  .pr-safe {
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* 拍照按钮脉动动画 */
+  @keyframes pulse-camera {
+    0%, 100% {
+      transform: scale(1);
+      box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7);
+    }
+    50% {
+      transform: scale(1.05);
+      box-shadow: 0 0 0 10px rgba(255, 255, 255, 0);
+    }
+  }
+
+  .pulse-camera {
+    animation: pulse-camera 2s infinite;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center rounded-lg px-4 py-3 sm:py-2 text-base sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none min-h-[48px] sm:min-h-[40px] touch-target;
+  }
+  
+  .btn-primary {
+    @apply btn bg-primary-600 text-white hover:bg-primary-700 focus:ring-primary-500;
+  }
+  
+  .btn-secondary {
+    @apply btn bg-gray-200 text-gray-900 hover:bg-gray-300 focus:ring-gray-500;
+  }
+  
+  .btn-outline {
+    @apply btn border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus:ring-primary-500;
+  }
+  
+  .input {
+    @apply block w-full rounded-lg border border-gray-300 px-3 py-3 sm:py-2 text-base sm:text-sm placeholder-gray-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 min-h-[48px] sm:min-h-[40px];
+  }
+  
+  .card {
+    @apply rounded-lg bg-white p-6 shadow-sm border border-gray-200;
+  }
+  
+  .form-group {
+    @apply space-y-2;
+  }
+  
+  .form-label {
+    @apply block text-sm font-medium text-gray-700;
+  }
+  
+  .form-error {
+    @apply text-sm text-red-600;
+  }
+}
+
+@layer utilities {
+  .camera-preview {
+    @apply aspect-video w-full rounded-lg bg-gray-900 object-contain;
+  }
+
+  .photo-thumbnail {
+    @apply h-16 w-16 sm:h-20 sm:w-20 rounded-lg border-2 border-gray-200 object-cover;
+  }
+
+  .survey-container {
+    @apply mx-auto max-w-2xl px-4 py-4 sm:py-8;
+  }
+
+  /* 移动端触摸优化 */
+  .touch-target {
+    @apply min-w-[44px] min-h-[44px] flex items-center justify-center;
+  }
+
+  .mobile-button {
+    @apply min-h-[48px] px-4 py-3 text-sm sm:text-base;
+  }
+
+  .mobile-input {
+    @apply min-h-[48px] text-base;
+  }
+
+  /* 防止移动端缩放 */
+  .no-zoom {
+    touch-action: manipulation;
+  }
+}
