@@ -11,7 +11,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
       MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-medical-survey}
     ports:
-      - "127.0.0.1:27017:27017"  # 只绑定到本地
+      - "127.0.0.1:4103:27017"  # MongoDB端口映射到4103，只绑定到本地
     volumes:
       - mongodb_data:/data/db
       - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
@@ -81,8 +81,8 @@ services:
     container_name: medical-survey-nginx-prod
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "4104:80"   # HTTP端口映射到4104
+      - "4105:443"  # HTTPS端口映射到4105
     volumes:
       - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./docker/ssl:/etc/nginx/ssl:ro

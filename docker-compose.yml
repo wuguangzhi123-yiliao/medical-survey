@@ -9,7 +9,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: password123
       MONGO_INITDB_DATABASE: medical-survey
     ports:
-      - "27017:27017"
+      - "4103:27017"  # MongoDB端口映射到4103
     volumes:
       - mongodb_data:/data/db
       - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
@@ -74,8 +74,8 @@ services:
     container_name: medical-survey-nginx
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "4104:80"   # HTTP端口映射到4104
+      - "4105:443"  # HTTPS端口映射到4105
     volumes:
       - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./docker/ssl:/etc/nginx/ssl:ro
@@ -107,7 +107,7 @@ services:
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-your-ngrok-auth-token}
     ports:
-      - "4040:4040"
+      - "4106:4040"  # Ngrok管理端口映射到4106
     # depends_on:
     #   nginx:
     #     condition: service_healthy
