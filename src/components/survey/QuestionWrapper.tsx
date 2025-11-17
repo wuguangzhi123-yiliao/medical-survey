@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Camera } from 'lucide-react'
 import { Question, PhotoData } from '../../types/survey'
 import PhotoGallery from '../camera/PhotoGallery'
-import CameraCapture from '../camera/CameraCapture'
+import UnifiedCameraCapture from '../camera/UnifiedCameraCapture'
 
 interface QuestionWrapperProps {
   question: Question
@@ -116,7 +116,7 @@ const QuestionWrapper: React.FC<QuestionWrapperProps> = ({
 
       {/* Camera modal */}
       {showCamera && (
-        <CameraCapture
+        <UnifiedCameraCapture
           onPhotoCapture={handleAddPhoto}
           onClose={() => setShowCamera(false)}
           maxPhotos={question.type === 'photo' ? question.maxPhotos : 5}

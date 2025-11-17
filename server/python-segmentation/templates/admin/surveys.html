@@ -1,0 +1,1381 @@
+{% extends 'admin/layout.html' %}
+
+{% block title %}问卷管理{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div style="display:flex; align-items:center; margin-bottom:20px;">
+      <svg style="width:20px; height:20px; margin-right:8px; color:#3b82f6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>
+      </svg>
+      <h2 style="margin:0;">筛选条件</h2>
+    </div>
+    <form method="get" class="filter-grid">
+      <div class="form-group">
+        <label for="search">关键词</label>
+        <input type="text" id="search" name="search" class="modern-input" value="{{ filters.search }}" placeholder="问卷编号 / 提交ID / IP / 备注">
+      </div>
+      <div class="form-group">
+        <label for="status">状态</label>
+        <select id="status" name="status" class="modern-select">
+          <option value="all" {% if filters.status == 'all' %}selected{% endif %}>全部</option>
+          <option value="submitted" {% if filters.status == 'submitted' %}selected{% endif %}>已提交</option>
+          <option value="reviewed" {% if filters.status == 'reviewed' %}selected{% endif %}>已审核</option>
+          <option value="archived" {% if filters.status == 'archived' %}selected{% endif %}>已归档</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="startDate">开始日期</label>
+        <input type="date" id="startDate" name="startDate" class="modern-input" value="{{ filters.start_date }}">
+      </div>
+      <div class="form-group">
+        <label for="endDate">结束日期</label>
+        <input type="date" id="endDate" name="endDate" class="modern-input" value="{{ filters.end_date }}">
+      </div>
+      <div class="form-group">
+        <label for="sortBy">排序字段</label>
+        <select id="sortBy" name="sortBy" class="modern-select">
+          <option value="createdAt" {% if filters.sort_by == 'createdAt' %}selected{% endif %}>创建时间</option>
+          <option value="surveyNumber" {% if filters.sort_by == 'surveyNumber' %}selected{% endif %}>问卷编号</option>
+          <option value="status" {% if filters.sort_by == 'status' %}selected{% endif %}>状态</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="sortOrder">排序方式</label>
+        <select id="sortOrder" name="sortOrder" class="modern-select">
+          <option value="desc" {% if filters.sort_order == 'desc' %}selected{% endif %}>降序</option>
+          <option value="asc" {% if filters.sort_order == 'asc' %}selected{% endif %}>升序</option>
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="modern-button primary">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+          </svg>
+          <span>应用筛选</span>
+        </button>
+        <a href="{{ url_for('admin_surveys') }}" class="modern-button secondary" style="text-decoration: none;">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          <span>重置</span>
+        </a>
+      </div>
+    </form>
+  </div>
+
+  <form method="post" class="card" style="margin-top:24px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+      <div style="display:flex; align-items:center; flex: 1;">
+        <svg style="width:20px; height:20px; margin-right:8px; color:#3b82f6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
+        </svg>
+        <h2 style="margin:0;">问卷列表</h2>
+        <button type="button" id="manual-refresh-btn" class="modern-button secondary" style="margin-left: 12px; font-size: 12px; padding: 6px 12px;" title="手动刷新">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 14px; height: 14px;">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          刷新
+        </button>
+      </div>
+      <div class="batch-actions-header">
+        <button type="submit" name="action" value="updateStatus" class="action-btn update">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          <span>批量更新状态</span>
+        </button>
+        <button type="submit" name="action" value="addTags" class="action-btn tag">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
+          </svg>
+          <span>添加标签</span>
+        </button>
+        <button type="submit" name="action" value="delete" class="action-btn delete" onclick="return confirm('确认删除选中问卷？')">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+          <span>批量删除</span>
+        </button>
+      </div>
+    </div>
+
+    {% if surveys %}
+      <div style="overflow-x: auto;">
+        <table class="table-modern">
+          <thead>
+            <tr>
+              <th style="width:50px;"><input type="checkbox" data-bulk-select="all" class="modern-checkbox"></th>
+              <th>问卷编号</th>
+              <th>提交ID</th>
+              <th>问卷ID</th>
+              <th>状态</th>
+              <th>照片数</th>
+              <th>提交时间</th>
+              <th>IP</th>
+              <th style="width:120px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for survey in surveys %}
+              <tr>
+                <td><input type="checkbox" name="submissionIds" value="{{ survey.submissionId }}" data-bulk-select="item" class="modern-checkbox"></td>
+                <td><strong>{{ survey.surveyNumber or '—' }}</strong></td>
+                <td><code class="code-badge">{{ survey.submissionId[:20] }}...</code></td>
+                <td>{{ survey.surveyId }}</td>
+                <td>
+                  <span class="status-badge-modern status-{{ survey.status or 'submitted' }}">
+                    {{ survey.status or 'submitted' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="photo-count">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                    {{ survey.photoCount }}
+                  </span>
+                </td>
+                <td>{{ survey.createdAtDisplay }}</td>
+                <td><span class="ip-badge">{{ survey.ipAddress or '—' }}</span></td>
+                <td>
+                  <a class="detail-btn" href="{{ url_for('admin_survey_detail', submission_id=survey.submissionId) }}">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                    </svg>
+                    <span>查看</span>
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="batch-panel">
+        <div class="batch-panel-header">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+          </svg>
+          <span>批量操作选项</span>
+        </div>
+        <div class="batch-panel-grid">
+          <div class="form-group">
+            <label>新状态</label>
+            <select name="status" class="modern-select">
+              <option value="submitted">已提交</option>
+              <option value="reviewed">已审核</option>
+              <option value="archived">已归档</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>备注</label>
+            <input type="text" name="notes" class="modern-input" placeholder="备注信息，可选">
+          </div>
+          <div class="form-group">
+            <label>批量标签</label>
+            <input type="text" name="tags" class="modern-input" placeholder="多个标签用逗号分隔">
+          </div>
+          <div class="form-group-inline">
+            <label class="checkbox-label">
+              <input type="checkbox" id="deleteFiles" name="deleteFiles">
+              <span>同时删除照片文件</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="pagination-modern">
+        <div class="pagination-info">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          <span>共 <strong>{{ pagination.total_items }}</strong> 条记录</span>
+        </div>
+        <div class="pagination-controls">
+          {% if pagination.has_prev %}
+            <a href="{{ url_for('admin_surveys', page=pagination.current_page - 1, status=filters.status, startDate=filters.start_date, endDate=filters.end_date, search=filters.search, sortBy=filters.sort_by, sortOrder=filters.sort_order) }}" class="page-btn">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+              </svg>
+              <span>上一页</span>
+            </a>
+          {% else %}
+            <span class="page-btn disabled">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+              </svg>
+              <span>上一页</span>
+            </span>
+          {% endif %}
+          
+          <span class="page-current">第 {{ pagination.current_page }} / {{ pagination.total_pages }} 页</span>
+          
+          {% if pagination.has_next %}
+            <a href="{{ url_for('admin_surveys', page=pagination.current_page + 1, status=filters.status, startDate=filters.start_date, endDate=filters.end_date, search=filters.search, sortBy=filters.sort_by, sortOrder=filters.sort_order) }}" class="page-btn">
+              <span>下一页</span>
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+              </svg>
+            </a>
+          {% else %}
+            <span class="page-btn disabled">
+              <span>下一页</span>
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+              </svg>
+            </span>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
+        </svg>
+        <p>暂无问卷数据</p>
+      </div>
+    {% endif %}
+  </form>
+
+  <div class="card" style="margin-top:24px;">
+    <div style="display:flex; align-items:center; margin-bottom:20px;">
+      <svg style="width:20px; height:20px; margin-right:8px; color:#3b82f6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+      </svg>
+      <h2 style="margin:0;">状态统计</h2>
+    </div>
+    {% if status_counts %}
+      {% set total_count = status_counts | sum(attribute='count') %}
+      <div class="stats-grid">
+        {% for item in status_counts %}
+          {% set status = item._id or 'submitted' %}
+          {% set percentage = ((item.count / total_count) * 100) | round(1) if total_count > 0 else 0 %}
+          <div class="stat-card stat-{{ status }}">
+            <div class="stat-icon">
+              {% if status == 'submitted' %}
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+              {% elif status == 'reviewed' %}
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+              {% elif status == 'archived' %}
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
+                </svg>
+              {% else %}
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+              {% endif %}
+            </div>
+            <div class="stat-content">
+              <div class="stat-label">
+                {% if status == 'submitted' %}已提交
+                {% elif status == 'reviewed' %}已审核
+                {% elif status == 'archived' %}已归档
+                {% else %}{{ status }}
+                {% endif %}
+              </div>
+              <div class="stat-number">{{ item.count }}</div>
+              <div class="stat-percentage">{{ percentage }}%</div>
+            </div>
+            <div class="stat-progress">
+              <div class="stat-progress-bar" style="width: {{ percentage }}%;"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+        </svg>
+        <p>暂无统计数据</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  'use strict';
+  
+  // 自动刷新配置
+  const AUTO_REFRESH_INTERVAL = 30000; // 30秒自动刷新
+  let autoRefreshTimer = null;
+  let isAutoRefreshEnabled = true;
+  
+  // 获取当前筛选参数
+  function getFilterParams() {
+    const urlParams = new URLSearchParams(window.location.search);
+    return {
+      page: parseInt(urlParams.get('page')) || 1,
+      limit: parseInt(urlParams.get('limit')) || 20,
+      status: urlParams.get('status') || 'all',
+      startDate: urlParams.get('startDate') || '',
+      endDate: urlParams.get('endDate') || '',
+      search: urlParams.get('search') || '',
+      sortBy: urlParams.get('sortBy') || 'createdAt',
+      sortOrder: urlParams.get('sortOrder') || 'desc'
+    };
+  }
+  
+  // 构建API URL
+  function buildApiUrl(params) {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach(key => {
+      if (params[key] && params[key] !== 'all') {
+        query.append(key, params[key]);
+      }
+    });
+    return '/api/admin/surveys?' + query.toString();
+  }
+  
+  // 格式化日期
+  function formatDate(dateStr) {
+    if (!dateStr) return '—';
+    try {
+      const date = new Date(dateStr);
+      return date.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    } catch (e) {
+      return dateStr;
+    }
+  }
+  
+  // 获取状态显示文本
+  function getStatusText(status) {
+    const statusMap = {
+      'submitted': '已提交',
+      'reviewed': '已审核',
+      'archived': '已归档'
+    };
+    return statusMap[status] || status;
+  }
+  
+  // 获取状态样式类
+  function getStatusClass(status) {
+    return `status-badge-modern status-${status || 'submitted'}`;
+  }
+  
+  // 渲染问卷列表
+  function renderSurveyList(surveys) {
+    const tbody = document.querySelector('.table-modern tbody');
+    if (!tbody) return;
+    
+    if (!surveys || surveys.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="9" style="text-align: center; padding: 40px;">
+            <div class="empty-state" style="margin: 0;">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.5;">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
+              </svg>
+              <p style="margin: 0; color: #6b7280;">暂无问卷数据</p>
+            </div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+    
+    tbody.innerHTML = surveys.map(survey => `
+      <tr>
+        <td><input type="checkbox" name="submissionIds" value="${survey.submissionId}" data-bulk-select="item" class="modern-checkbox"></td>
+        <td><strong>${survey.surveyNumber || '—'}</strong></td>
+        <td><code class="code-badge">${survey.submissionId ? survey.submissionId.substring(0, 20) + '...' : '—'}</code></td>
+        <td>${survey.surveyId || '—'}</td>
+        <td>
+          <span class="${getStatusClass(survey.status)}">
+            ${getStatusText(survey.status)}
+          </span>
+        </td>
+        <td>
+          <span class="photo-count">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 14px; height: 14px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+            </svg>
+            ${survey.photoCount || 0}
+          </span>
+        </td>
+        <td>${survey.createdAtDisplay || formatDate(survey.createdAt)}</td>
+        <td><span class="ip-badge">${survey.ipAddress || survey.metadata?.ipAddress || '—'}</span></td>
+        <td>
+          <a class="detail-btn" href="/admin/surveys/${survey.submissionId}">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 14px; height: 14px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+            </svg>
+            <span>查看</span>
+          </a>
+        </td>
+      </tr>
+    `).join('');
+    
+    // 重新初始化批量选择功能
+    initBulkSelect();
+  }
+  
+  // 更新分页信息
+  function updatePagination(pagination) {
+    const paginationInfo = document.querySelector('.pagination-info');
+    const paginationControls = document.querySelector('.pagination-controls');
+    const params = getFilterParams();
+    
+    if (paginationInfo) {
+      paginationInfo.innerHTML = `
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 18px; height: 18px;">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg>
+        <span>共 <strong>${pagination.totalItems || 0}</strong> 条记录</span>
+      `;
+    }
+    
+    if (paginationControls) {
+      const prevDisabled = !pagination.hasPrevPage ? 'disabled' : '';
+      const nextDisabled = !pagination.hasNextPage ? 'disabled' : '';
+      
+      const buildPageUrl = (page) => {
+        const newParams = {...params, page};
+        const query = new URLSearchParams();
+        Object.keys(newParams).forEach(key => {
+          if (newParams[key] && newParams[key] !== 'all') {
+            query.append(key, newParams[key]);
+          }
+        });
+        return '/admin/surveys?' + query.toString();
+      };
+      
+      paginationControls.innerHTML = `
+        ${pagination.hasPrevPage ? `
+          <a href="${buildPageUrl(pagination.currentPage - 1)}" class="page-btn">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+            <span>上一页</span>
+          </a>
+        ` : `
+          <span class="page-btn disabled">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+            <span>上一页</span>
+          </span>
+        `}
+        <span class="page-current">第 ${pagination.currentPage || 1} / ${pagination.totalPages || 1} 页</span>
+        ${pagination.hasNextPage ? `
+          <a href="${buildPageUrl(pagination.currentPage + 1)}" class="page-btn">
+            <span>下一页</span>
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+            </svg>
+          </a>
+        ` : `
+          <span class="page-btn disabled">
+            <span>下一页</span>
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px;">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+            </svg>
+          </span>
+        `}
+      `;
+    }
+  }
+  
+  // 加载问卷数据
+  async function loadSurveyData(showLoading = true) {
+    const params = getFilterParams();
+    const apiUrl = buildApiUrl(params);
+    
+    if (showLoading) {
+      const tbody = document.querySelector('.table-modern tbody');
+      if (tbody) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="9" style="text-align: center; padding: 40px;">
+              <div style="display: flex; align-items: center; justify-content: center; gap: 12px; color: #6b7280;">
+                <svg class="spinner" style="width: 24px; height: 24px; animation: spin 1s linear infinite;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span>正在加载数据...</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+    }
+    
+    try {
+      const response = await fetch(apiUrl);
+      const result = await response.json();
+      
+      if (result.success && result.data) {
+        renderSurveyList(result.data);
+        if (result.pagination) {
+          updatePagination(result.pagination);
+        }
+        updateLastRefreshTime();
+      } else {
+        console.error('加载数据失败:', result.error || '未知错误');
+        showError('加载数据失败: ' + (result.message || result.error || '未知错误'));
+      }
+    } catch (error) {
+      console.error('加载数据异常:', error);
+      showError('加载数据异常: ' + error.message);
+    }
+  }
+  
+  // 更新最后刷新时间
+  function updateLastRefreshTime() {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('zh-CN');
+    let refreshIndicator = document.getElementById('refresh-indicator');
+    if (!refreshIndicator) {
+      const header = document.querySelector('.card h2');
+      if (header && header.parentElement) {
+        refreshIndicator = document.createElement('span');
+        refreshIndicator.id = 'refresh-indicator';
+        refreshIndicator.style.cssText = 'margin-left: 12px; font-size: 12px; color: #6b7280; font-weight: normal;';
+        header.parentElement.appendChild(refreshIndicator);
+      }
+    }
+    if (refreshIndicator) {
+      refreshIndicator.textContent = `最后更新: ${timeStr}`;
+    }
+  }
+  
+  // 显示错误信息
+  function showError(message) {
+    // 可以在这里添加错误提示UI
+    console.error(message);
+  }
+  
+  // 初始化批量选择功能
+  function initBulkSelect() {
+    const selectAll = document.querySelector('[data-bulk-select="all"]');
+    const selectItems = document.querySelectorAll('[data-bulk-select="item"]');
+    
+    if (selectAll && selectItems.length > 0) {
+      selectAll.addEventListener('change', function() {
+        selectItems.forEach(item => {
+          item.checked = this.checked;
+        });
+      });
+      
+      selectItems.forEach(item => {
+        item.addEventListener('change', function() {
+          const allChecked = Array.from(selectItems).every(item => item.checked);
+          selectAll.checked = allChecked;
+        });
+      });
+    }
+  }
+  
+  // 启动自动刷新
+  function startAutoRefresh() {
+    if (autoRefreshTimer) {
+      clearInterval(autoRefreshTimer);
+    }
+    
+    if (isAutoRefreshEnabled) {
+      autoRefreshTimer = setInterval(() => {
+        loadSurveyData(false); // 静默刷新，不显示加载动画
+      }, AUTO_REFRESH_INTERVAL);
+    }
+  }
+  
+  // 停止自动刷新
+  function stopAutoRefresh() {
+    if (autoRefreshTimer) {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+    }
+  }
+  
+  // 切换自动刷新
+  function toggleAutoRefresh() {
+    isAutoRefreshEnabled = !isAutoRefreshEnabled;
+    if (isAutoRefreshEnabled) {
+      startAutoRefresh();
+    } else {
+      stopAutoRefresh();
+    }
+    updateAutoRefreshButton();
+  }
+  
+  // 更新自动刷新按钮
+  function updateAutoRefreshButton() {
+    let btn = document.getElementById('toggle-auto-refresh');
+    if (!btn) {
+      // 创建自动刷新按钮，放在手动刷新按钮旁边
+      const manualBtn = document.getElementById('manual-refresh-btn');
+      if (manualBtn && manualBtn.parentElement) {
+        btn = document.createElement('button');
+        btn.id = 'toggle-auto-refresh';
+        btn.type = 'button';
+        btn.className = 'modern-button secondary';
+        btn.style.cssText = 'margin-left: 8px; font-size: 12px; padding: 6px 12px;';
+        manualBtn.parentElement.insertBefore(btn, manualBtn.nextSibling);
+      }
+    }
+    if (btn) {
+      btn.innerHTML = isAutoRefreshEnabled ? 
+        '⏸️ 暂停自动刷新' : 
+        '▶️ 开启自动刷新';
+      btn.onclick = toggleAutoRefresh;
+      btn.title = isAutoRefreshEnabled ? '点击暂停自动刷新（30秒间隔）' : '点击开启自动刷新（30秒间隔）';
+    }
+  }
+  
+  // 筛选表单提交时，阻止默认提交，改用API加载
+  document.addEventListener('DOMContentLoaded', function() {
+    const filterForm = document.querySelector('.filter-grid');
+    if (filterForm) {
+      filterForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const params = {
+          page: 1,
+          limit: 20,
+          status: formData.get('status') || 'all',
+          startDate: formData.get('startDate') || '',
+          endDate: formData.get('endDate') || '',
+          search: formData.get('search') || '',
+          sortBy: formData.get('sortBy') || 'createdAt',
+          sortOrder: formData.get('sortOrder') || 'desc'
+        };
+        
+        // 更新URL但不刷新页面
+        const query = new URLSearchParams();
+        Object.keys(params).forEach(key => {
+          if (params[key] && params[key] !== 'all') {
+            query.append(key, params[key]);
+          }
+        });
+        const newUrl = '/admin/surveys?' + query.toString();
+        window.history.pushState({}, '', newUrl);
+        
+        // 加载数据
+        loadSurveyData(true);
+      });
+    }
+  });
+  
+  // 页面可见性变化时，控制自动刷新
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      stopAutoRefresh();
+    } else if (isAutoRefreshEnabled) {
+      startAutoRefresh();
+      loadSurveyData(false); // 页面重新可见时立即刷新
+    }
+  });
+  
+  // 初始化函数
+  function initializePage() {
+    // 初始化批量选择
+    initBulkSelect();
+    
+    // 创建自动刷新按钮
+    updateAutoRefreshButton();
+    
+    // 手动刷新按钮事件
+    const manualRefreshBtn = document.getElementById('manual-refresh-btn');
+    if (manualRefreshBtn) {
+      manualRefreshBtn.addEventListener('click', function() {
+        loadSurveyData(true);
+      });
+    }
+    
+    // 立即通过 API 加载数据（覆盖服务端渲染的数据）
+    // 延迟一点加载，确保页面渲染完成
+    setTimeout(() => {
+      loadSurveyData(true);
+      // 启动自动刷新
+      startAutoRefresh();
+    }, 300);
+  }
+  
+  // 页面加载完成后初始化
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializePage);
+  } else {
+    // 如果 DOM 已经加载完成，立即初始化
+    initializePage();
+  }
+  
+  // 页面卸载时清理
+  window.addEventListener('beforeunload', function() {
+    stopAutoRefresh();
+  });
+})();
+</script>
+
+<style>
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+</style>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+/* ========== 通用表单样式 ========== */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.modern-input {
+  padding: 10px 14px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s;
+  background: white;
+}
+
+.modern-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.modern-input:hover {
+  border-color: #cbd5e1;
+}
+
+.modern-select {
+  padding: 10px 14px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s;
+  background: white;
+  cursor: pointer;
+}
+
+.modern-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.modern-select:hover {
+  border-color: #cbd5e1;
+}
+
+.modern-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-decoration: none;
+}
+
+.modern-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.modern-button.primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+.modern-button.primary:hover {
+  box-shadow: 0 6px 12px rgba(59, 130, 246, 0.4);
+  transform: translateY(-2px);
+}
+
+.modern-button.secondary {
+  background: linear-gradient(135deg, #64748b 0%, #475569 100%);
+  color: white;
+  box-shadow: 0 4px 8px rgba(100, 116, 139, 0.3);
+}
+
+.modern-button.secondary:hover {
+  box-shadow: 0 6px 12px rgba(100, 116, 139, 0.4);
+  transform: translateY(-2px);
+}
+
+/* ========== 筛选区域样式 ========== */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 20px;
+  align-items: end;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-start;
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+/* ========== 批量操作头部 ========== */
+.batch-actions-header {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.action-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.action-btn.update {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+}
+
+.action-btn.update:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+.action-btn.tag {
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  color: white;
+}
+
+.action-btn.tag:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(139, 92, 246, 0.3);
+}
+
+.action-btn.delete {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: white;
+}
+
+.action-btn.delete:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(239, 68, 68, 0.3);
+}
+
+/* ========== 现代化表格 ========== */
+.table-modern {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.table-modern thead {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+}
+
+.table-modern thead th {
+  padding: 14px 16px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table-modern tbody tr {
+  border-bottom: 1px solid #f3f4f6;
+  transition: all 0.2s;
+}
+
+.table-modern tbody tr:nth-child(even) {
+  background: #f9fafb;
+}
+
+.table-modern tbody tr:hover {
+  background: #eff6ff;
+  transform: scale(1.01);
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
+}
+
+.table-modern tbody td {
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #374151;
+}
+
+.modern-checkbox {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #3b82f6;
+}
+
+.code-badge {
+  background: #f1f5f9;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #475569;
+  font-family: 'Monaco', 'Menlo', monospace;
+}
+
+.status-badge-modern {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.status-badge-modern.status-submitted {
+  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  color: #1e40af;
+}
+
+.status-badge-modern.status-reviewed {
+  background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
+  color: #065f46;
+}
+
+.status-badge-modern.status-archived {
+  background: linear-gradient(135deg, #e5e7eb 0%, #d1d5db 100%);
+  color: #374151;
+}
+
+.photo-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f3f4f6;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.photo-count svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ip-badge {
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.detail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s;
+  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.2);
+}
+
+.detail-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.detail-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+/* ========== 批量操作面板 ========== */
+.batch-panel {
+  margin-top: 20px;
+  padding: 20px;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-radius: 12px;
+  border: 1px solid #bfdbfe;
+}
+
+.batch-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: #1e40af;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.batch-panel-header svg {
+  width: 18px;
+  height: 18px;
+}
+
+.batch-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+/* ========== 现代化分页 ========== */
+.pagination-modern {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+}
+
+.pagination-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.pagination-info svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pagination-info strong {
+  color: #1f2937;
+  font-weight: 700;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: white;
+  color: #3b82f6;
+  border: 2px solid #3b82f6;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.page-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.page-btn:hover {
+  background: #3b82f6;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+.page-btn.disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.page-current {
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
+}
+
+/* ========== 统计卡片网格 ========== */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+}
+
+.stat-card {
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  border: 2px solid transparent;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.stat-card.stat-submitted {
+  border-color: #3b82f6;
+}
+
+.stat-card.stat-submitted:hover {
+  box-shadow: 0 8px 20px rgba(59, 130, 246, 0.2);
+}
+
+.stat-card.stat-reviewed {
+  border-color: #10b981;
+}
+
+.stat-card.stat-reviewed:hover {
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.2);
+}
+
+.stat-card.stat-archived {
+  border-color: #6b7280;
+}
+
+.stat-card.stat-archived:hover {
+  box-shadow: 0 8px 20px rgba(107, 114, 128, 0.2);
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.stat-icon svg {
+  width: 24px;
+  height: 24px;
+  color: white;
+}
+
+.stat-submitted .stat-icon {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+}
+
+.stat-reviewed .stat-icon {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+}
+
+.stat-archived .stat-icon {
+  background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+}
+
+.stat-content {
+  margin-bottom: 12px;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: #6b7280;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.stat-number {
+  font-size: 32px;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.stat-percentage {
+  font-size: 14px;
+  color: #6b7280;
+  font-weight: 600;
+}
+
+.stat-progress {
+  height: 6px;
+  background: #f3f4f6;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.stat-progress-bar {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+.stat-submitted .stat-progress-bar {
+  background: linear-gradient(90deg, #3b82f6 0%, #60a5fa 100%);
+}
+
+.stat-reviewed .stat-progress-bar {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+.stat-archived .stat-progress-bar {
+  background: linear-gradient(90deg, #6b7280 0%, #9ca3af 100%);
+}
+
+/* ========== 空状态优化 ========== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
+  border-radius: 12px;
+  border: 2px dashed #d1d5db;
+}
+
+.empty-state svg {
+  width: 64px;
+  height: 64px;
+  color: #9ca3af;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-state p {
+  font-size: 15px;
+  color: #6b7280;
+  font-weight: 500;
+  margin: 0;
+}
+
+/* ========== 复选框样式 ========== */
+.form-group-inline {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #374151;
+  font-weight: 500;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #3b82f6;
+}
+
+.checkbox-label span {
+  user-select: none;
+}
+
+/* ========== 响应式适配 ========== */
+@media (max-width: 1200px) {
+  .filter-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .filter-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .filter-actions {
+    flex-direction: column;
+  }
+  
+  .modern-button {
+    width: 100%;
+  }
+  
+  .batch-actions-header {
+    flex-direction: column;
+    width: 100%;
+  }
+  
+  .action-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  
+  .batch-panel-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .pagination-modern {
+    flex-direction: column;
+    gap: 16px;
+  }
+  
+  .pagination-controls {
+    width: 100%;
+    justify-content: center;
+  }
+  
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+{% endblock %}
+

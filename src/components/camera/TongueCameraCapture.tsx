@@ -354,7 +354,6 @@ const TongueCameraCapture: React.FC<TongueCameraCaptureProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black z-50 flex flex-col">
-      {/* Header */}
       <div className="bg-black bg-opacity-50 text-white p-4 flex items-center justify-between">
         <h3 className="text-lg font-semibold">舌象拍摄</h3>
         <div className="flex items-center space-x-4">

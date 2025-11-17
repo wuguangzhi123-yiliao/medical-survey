@@ -1,0 +1,151 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>登录 - 医疗问卷系统</title>
+    <link rel="stylesheet" href="/static/admin/css/admin.css">
+    
+  <style>
+    body {
+      background: #f3f4f6;
+    }
+    .login-container {
+      max-width: 420px;
+      margin: 80px auto;
+      background: #fff;
+      padding: 32px 40px;
+      border-radius: 16px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.15);
+      position: relative;
+      overflow: hidden;
+    }
+    .login-container::before {
+      content: '';
+      position: absolute;
+      inset: -60% 30% 50% -60%;
+      background: linear-gradient(120deg, rgba(59, 130, 246, 0.18), rgba(59, 130, 246, 0));
+      z-index: -1;
+      transform: rotate(6deg);
+    }
+    .login-title {
+      font-size: 28px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      text-align: center;
+      color: #1f2937;
+    }
+    .login-subtitle {
+      text-align: center;
+      margin-bottom: 28px;
+      color: #6b7280;
+      font-size: 14px;
+    }
+    .login-form label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .login-form input[type="text"],
+    .login-form input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      background: #f9fafb;
+      transition: all .2s;
+      font-size: 15px;
+    }
+    .login-form input:focus {
+      outline: none;
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, .15);
+      background: #fff;
+    }
+    .login-form button {
+      width: 100%;
+      padding: 12px 16px;
+      margin-top: 18px;
+      background: linear-gradient(120deg, #3b82f6, #2563eb);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      cursor: pointer;
+      transition: transform .2s ease, box-shadow .2s ease;
+    }
+    .login-form button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 30px rgba(59, 130, 246, .22);
+    }
+    .login-form button:active {
+      transform: translateY(0);
+      box-shadow: none;
+    }
+    .login-hint {
+      margin-top: 24px;
+      font-size: 13px;
+      color: #6b7280;
+      text-align: center;
+    }
+    .login-error {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+  </style>
+
+    
+  </head>
+  <body class="admin-body">
+    <nav class="admin-nav">
+      <div class="nav-brand">医疗问卷管理后台</div>
+      <ul class="nav-links">
+        <li><a href="/admin/dashboard" class="">仪表盘</a></li>
+        <li><a href="/admin/surveys" class="">问卷管理</a></li>
+        <li><a href="/admin/export">导出数据</a></li>
+      </ul>
+      <form action="/admin/logout" method="post" class="logout-form">
+        <button type="submit">退出登录</button>
+      </form>
+    </nav>
+
+    <main class="admin-main">
+      
+        
+      
+
+      
+  <div class="login-container">
+    <h1 class="login-title">管理员登录</h1>
+    <p class="login-subtitle">请输入账号密码继续访问管理后台</p>
+
+    
+
+    <form method="post" class="login-form">
+      <label for="username">账号</label>
+      <input type="text" id="username" name="username" placeholder="请输入管理员账号" required>
+
+      <label for="password" style="margin-top: 18px;">密码</label>
+      <input type="password" id="password" name="password" placeholder="请输入密码" required>
+
+      <button type="submit">登录</button>
+    </form>
+
+    <div class="login-hint">
+      默认账户：<strong>admin / admin123</strong><br>
+      登录后可在配置文件中更换账号
+    </div>
+  </div>
+
+    </main>
+
+    <script src="/static/admin/js/admin.js"></script>
+    
+  </body>
+</html>

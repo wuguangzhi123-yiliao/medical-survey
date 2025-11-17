@@ -1,0 +1,121 @@
+{% extends 'admin/layout.html' %}
+
+{% block title %}仪表盘{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2>概览</h2>
+    {% if overview %}
+      <div class="stats-grid">
+        {% set surveys = overview.surveys %}
+        <div class="stat-item">
+          <div class="stat-label">问卷总数</div>
+          <div class="stat-value">{{ surveys.totalSubmissions }}</div>
+          <div class="stat-desc">累计提交的问卷数量</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">照片总数</div>
+          <div class="stat-value">{{ surveys.totalPhotos }}</div>
+          <div class="stat-desc">问卷关联照片数量</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">平均照片数</div>
+          <div class="stat-value">{{ surveys.avgPhotosPerSubmission | round(2) }}</div>
+          <div class="stat-desc">每份问卷的平均照片数量</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">最近提交时间</div>
+          <div class="stat-value">{% if surveys.latestSubmission %}{{ surveys.latestSubmission.strftime('%Y-%m-%d %H:%M') }}{% else %}—{% endif %}</div>
+          <div class="stat-desc">最新问卷创建时间</div>
+        </div>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <p>暂无问卷数据</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>最近 7 天提交趋势</h2>
+    {% if recent %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>日期</th>
+            <th>提交数量</th>
+            <th>照片数量</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for day in recent %}
+            <tr>
+              <td>{{ day.date.strftime('%Y-%m-%d') }}</td>
+              <td>{{ day.count }}</td>
+              <td>{{ day.photoCount }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state">
+        <p>最近 7 天没有问卷提交</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>问卷状态分布</h2>
+    {% if status_dist %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>状态</th>
+            <th>数量</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in status_dist %}
+            <tr>
+              <td>{{ item._id or '未设置' }}</td>
+              <td>{{ item.count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state">
+        <p>暂无状态统计数据</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>照片类型统计</h2>
+    {% if photo_type %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>问题 ID</th>
+            <th>照片数量</th>
+            <th>总大小 (KB)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in photo_type %}
+            <tr>
+              <td>{{ item._id }}</td>
+              <td>{{ item.count }}</td>
+              <td>{{ (item.totalSize / 1024) | round(2) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state">
+        <p>暂无照片统计数据</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+

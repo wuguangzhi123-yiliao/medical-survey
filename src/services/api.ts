@@ -1,5 +1,13 @@
+import { PlatformUtil } from '../utils/platform';
+
 // API服务配置
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = PlatformUtil.getApiBaseUrl();
+// 服务器 Origin（去掉末尾的 /api 用于拼接静态资源）
+export const API_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
+
+if (typeof window !== 'undefined') {
+  console.log('[API] BASE_URL', API_BASE_URL);
+}
 
 // API响应类型
 export interface ApiResponse<T = any> {
@@ -23,7 +31,7 @@ export interface SurveySubmissionData {
   responses: Record<string, any>;
   photos: Array<{
     id: string;
-    questionId: string;
+    questionId?: string;
     dataUrl: string;
     timestamp: number;
     blob?: Blob;
@@ -33,6 +41,7 @@ export interface SurveySubmissionData {
     userAgent?: string;
     completionTime?: number;
     deviceInfo?: string;
+    ocrfileIds?: string[];
   };
 }
 
@@ -65,18 +74,55 @@ export interface SurveyResponseData {
   photoCount: number;
 }
 
+export interface OcrLabelItem {
+  index: number;
+  filename: string;
+  url: string;
+  results?: any[];
+  rawText?: string;
+  fields?: Record<string, any>;
+  extras?: Record<string, any>;
+}
+
+export interface OcrPairItem {
+  labelIndex: number;
+  examCategory: string | null;
+  barcodeId: string | null;
+  labelUrl?: string;
+}
+
+export interface OcrParseResult {
+  rawText: string;
+  fields: Record<string, string>;
+  extras?: Record<string, any>;
+  lines?: string[];
+  pairs?: OcrPairItem[];
+  labels?: OcrLabelItem[];
+  ocrFileId?: string;
+  ocr?: {
+    exitCode?: number | string;
+    isErrored?: boolean;
+    processingTime?: string;
+  };
+}
+
 // HTTP请求工具函数
 async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
   const url = `${API_BASE_URL}${endpoint}`;
-  
+
+  // 仅在有 JSON body 时设置 Content-Type，避免不必要的 CORS 预检
+  const headers: Record<string, string> = { ...(options.headers as any) };
+  const hasBody = options.body !== undefined && !(options.body instanceof FormData);
+  if (hasBody) {
+    if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  }
+
   const defaultOptions: RequestInit = {
-    headers: {
-      'Content-Type': 'application/json',
-    },
     ...options,
+    headers,
   };
 
   try {
@@ -90,7 +136,15 @@ async function apiRequest<T>(
     const data = await response.json();
     return data;
   } catch (error) {
-    console.error('API请求失败:', error);
+    console.error('API请求失败:', {
+      endpoint,
+      url,
+      options: {
+        method: defaultOptions.method || 'GET',
+        headers: defaultOptions.headers,
+      },
+      error,
+    });
     throw error;
   }
 }
@@ -251,6 +305,32 @@ export const photoApi = {
   },
 };
 
+// OCR API 服务
+export const ocrApi = {
+  async extractFromImage(image: Blob, filename = 'image.jpg'): Promise<ApiResponse<OcrParseResult>> {
+    const formData = new FormData();
+    formData.append('image', image, filename);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/ocr/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('OCR 请求失败:', error);
+      throw error;
+    }
+  },
+};
+
 // 管理后台API服务
 export const adminApi = {
   // 获取仪表板数据
@@ -376,9 +456,235 @@ export const healthApi = {
   },
 };
 
+// 图像分割API
+export const segmentationApi = {
+  /**
+   * 人脸分割
+   * @param imageBlob - 图像Blob对象
+   * @param options - 分割选项
+   * @returns Promise<Blob> - 分割后的图像Blob
+   */
+  async segmentFace(
+    imageBlob: Blob,
+    options: {
+      outputFormat?: 'png' | 'jpeg';
+      quality?: number;
+      threshold?: number; // 边缘检测阈值
+      timeout?: number; // 超时时间（毫秒），默认 60 秒
+      retries?: number; // 重试次数，默认 2 次
+    } = {}
+  ): Promise<Blob> {
+    const formData = new FormData();
+    formData.append('image', imageBlob);
+    
+    if (options.outputFormat) {
+      formData.append('outputFormat', options.outputFormat);
+    }
+    if (options.quality) {
+      formData.append('quality', options.quality.toString());
+    }
+    if (options.threshold) {
+      formData.append('threshold', options.threshold.toString());
+    }
+
+    const url = `${API_BASE_URL}/segmentation/face`;
+    const timeout = options.timeout || 60000; // 默认 60 秒
+    const maxRetries = options.retries !== undefined ? options.retries : 2; // 默认重试 2 次
+    
+    let lastError: Error | null = null;
+    
+    // 重试机制
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        console.log(`🔍 人脸分割请求 (尝试 ${attempt + 1}/${maxRetries + 1})...`);
+        
+        // 使用 AbortController 实现超时控制
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const blob = await response.blob();
+          console.log(`✅ 人脸分割成功 (尝试 ${attempt + 1}/${maxRetries + 1})`);
+          return blob;
+          
+        } catch (fetchError: any) {
+          clearTimeout(timeoutId);
+          
+          if (fetchError.name === 'AbortError') {
+            throw new Error(`请求超时 (${timeout}ms)`);
+          }
+          throw fetchError;
+        }
+        
+      } catch (error: any) {
+        lastError = error;
+        console.warn(`⚠️ 人脸分割失败 (尝试 ${attempt + 1}/${maxRetries + 1}):`, error.message);
+        
+        // 最后一次尝试后不再等待
+        if (attempt < maxRetries) {
+          // 等待一段时间后重试（指数退避）
+          const delay = Math.min(1000 * Math.pow(2, attempt), 5000);
+          console.log(`⏳ ${delay}ms 后重试...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+    
+    // 所有尝试都失败
+    throw new Error(`人脸分割失败 (已重试 ${maxRetries} 次): ${lastError?.message || '未知错误'}`);
+  },
+
+  /**
+   * 舌头分割
+   * @param imageBlob - 图像Blob对象
+   * @param options - 分割选项
+   * @returns Promise<Blob> - 分割后的图像Blob
+   */
+  async segmentTongue(
+    imageBlob: Blob,
+    options: {
+      outputFormat?: 'png' | 'jpeg';
+      quality?: number;
+      timeout?: number; // 超时时间（毫秒），默认 60 秒
+      retries?: number; // 重试次数，默认 2 次
+    } = {}
+  ): Promise<Blob> {
+    const formData = new FormData();
+    formData.append('image', imageBlob);
+    
+    if (options.outputFormat) {
+      formData.append('outputFormat', options.outputFormat);
+    }
+    if (options.quality) {
+      formData.append('quality', options.quality.toString());
+    }
+
+    const url = `${API_BASE_URL}/segmentation/tongue`;
+    const timeout = options.timeout || 60000; // 默认 60 秒
+    const maxRetries = options.retries !== undefined ? options.retries : 2; // 默认重试 2 次
+    
+    let lastError: Error | null = null;
+    
+    // 重试机制
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        console.log(`🔍 舌头分割请求 (尝试 ${attempt + 1}/${maxRetries + 1})...`);
+        
+        // 使用 AbortController 实现超时控制
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const blob = await response.blob();
+          console.log(`✅ 舌头分割成功 (尝试 ${attempt + 1}/${maxRetries + 1})`);
+          return blob;
+          
+        } catch (fetchError: any) {
+          clearTimeout(timeoutId);
+          
+          if (fetchError.name === 'AbortError') {
+            throw new Error(`请求超时 (${timeout}ms)`);
+          }
+          throw fetchError;
+        }
+        
+      } catch (error: any) {
+        lastError = error;
+        console.warn(`⚠️ 舌头分割失败 (尝试 ${attempt + 1}/${maxRetries + 1}):`, error.message);
+        
+        // 最后一次尝试后不再等待
+        if (attempt < maxRetries) {
+          // 等待一段时间后重试（指数退避）
+          const delay = Math.min(1000 * Math.pow(2, attempt), 5000);
+          console.log(`⏳ ${delay}ms 后重试...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+    
+    // 所有尝试都失败
+    throw new Error(`舌头分割失败 (已重试 ${maxRetries} 次): ${lastError?.message || '未知错误'}`);
+  },
+
+  /**
+   * 批量分割
+   * @param imageBlobs - 图像Blob数组
+   * @param type - 分割类型：'face' 或 'tongue'
+   * @param options - 分割选项
+   * @returns Promise<string[]> - 分割后的图像DataURL数组
+   */
+  async batchSegment(
+    imageBlobs: Blob[],
+    type: 'face' | 'tongue',
+    options: {
+      outputFormat?: 'png' | 'jpeg';
+      quality?: number;
+      removeBackground?: boolean;
+    } = {}
+  ): Promise<string[]> {
+    const formData = new FormData();
+    
+    imageBlobs.forEach((blob, index) => {
+      formData.append('images', blob, `image_${index}.jpg`);
+    });
+    
+    formData.append('type', type);
+    
+    if (options.outputFormat) {
+      formData.append('outputFormat', options.outputFormat);
+    }
+    if (options.quality) {
+      formData.append('quality', options.quality.toString());
+    }
+    if (options.removeBackground !== undefined) {
+      formData.append('removeBackground', options.removeBackground.toString());
+    }
+
+    const response = await apiRequest<{
+      results: Array<{ index: number; data: string; size: number }>;
+    }>('/segmentation/batch', {
+      method: 'POST',
+      body: formData,
+      headers: {}, // 让浏览器自动设置Content-Type
+    });
+
+    if (!response.success || !response.data) {
+      throw new Error('批量分割失败');
+    }
+
+    return response.data.results.map(r => r.data);
+  },
+};
+
 export default {
   survey: surveyApi,
   photo: photoApi,
   admin: adminApi,
   health: healthApi,
+  segmentation: segmentationApi,
+  ocr: ocrApi,
 };

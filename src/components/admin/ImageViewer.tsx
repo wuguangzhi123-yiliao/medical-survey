@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, ZoomIn, ZoomOut, RotateCw, Download, ChevronLeft, ChevronRight } from 'lucide-react'
 import { PhotoData } from '../../types/survey'
+import { API_ORIGIN } from '../../services/api'
 
 interface ImageViewerProps {
   photos: PhotoData[]
@@ -258,7 +259,15 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
         <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
           <div className="relative">
             <img
-              src={currentPhoto.dataUrl || (currentPhoto.url ? `http://localhost:5000${currentPhoto.url}` : '') || ''}
+               src={
+                currentPhoto.dataUrl && currentPhoto.dataUrl.startsWith('data:')
+                  ? currentPhoto.dataUrl
+                  : currentPhoto.url
+                    ? `${API_ORIGIN}${currentPhoto.url}`
+                    : currentPhoto.dataUrl && currentPhoto.dataUrl.startsWith('/')
+                      ? `${API_ORIGIN}${currentPhoto.dataUrl}`
+                      : currentPhoto.dataUrl || ''
+              }
               alt={`照片 ${currentIndex + 1}`}
               className="max-w-full max-h-full object-contain transition-transform duration-200"
               style={{
@@ -270,7 +279,14 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
               onError={(e) => {
                 console.error('❌ 图片加载失败:', {
                   photoId: currentPhoto.id,
-                  dataUrlLength: currentPhoto.dataUrl?.length
+                  dataUrlLength: currentPhoto.dataUrl?.length,
+                  resolvedUrl: currentPhoto.dataUrl && currentPhoto.dataUrl.startsWith('data:')
+                    ? currentPhoto.dataUrl
+                    : currentPhoto.url
+                      ? `${API_ORIGIN}${currentPhoto.url}`
+                      : currentPhoto.dataUrl && currentPhoto.dataUrl.startsWith('/')
+                        ? `${API_ORIGIN}${currentPhoto.dataUrl}`
+                        : currentPhoto.dataUrl || ''
                 })
               }}
               onLoad={() => {

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}管理后台{% endblock %} - 医疗问卷系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin/css/admin.css') }}">
+    {% block head_extra %}{% endblock %}
+    {% block extra_styles %}{% endblock %}
+  </head>
+  <body class="admin-body">
+    <nav class="admin-nav">
+      <div class="nav-brand">医疗问卷管理后台</div>
+      <ul class="nav-links">
+        <li><a href="{{ url_for('admin_dashboard') }}" class="{% if request.endpoint == 'admin_dashboard' %}active{% endif %}">仪表盘</a></li>
+        <li><a href="{{ url_for('admin_surveys') }}" class="{% if request.endpoint in ['admin_surveys', 'admin_survey_detail'] %}active{% endif %}">问卷管理</a></li>
+        <li><a href="{{ url_for('admin_export_page') }}">导出数据</a></li>
+      </ul>
+      <form action="{{ url_for('admin_logout') }}" method="post" class="logout-form">
+        <button type="submit">退出登录</button>
+      </form>
+    </nav>
+
+    <main class="admin-main">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-container">
+            {% for category, message in messages %}
+              <div class="flash-message {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='admin/js/admin.js') }}"></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

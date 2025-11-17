@@ -75,7 +75,6 @@ const FacePhotoGuide: React.FC<FacePhotoGuideProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-md w-full mx-4 overflow-hidden">
-        {/* Header */}
         <div className="bg-green-600 text-white p-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">面象拍摄指导</h3>
           <button

@@ -17,6 +17,7 @@ import { SubmittedSurvey } from '../../utils/localStorage'
 import { sampleSurvey } from '../../data/sampleSurvey'
 import { Survey, Question, PhotoData } from '../../types/survey'
 import ImageViewer from './ImageViewer'
+import { API_ORIGIN } from '../../services/api'
 import { printSurveyReport } from '../../utils/pdfExport'
 
 interface SurveyDetailViewProps {
@@ -174,7 +175,15 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                       >
                         {(photo.dataUrl || photo.url) ? (
                           <img
-                            src={photo.dataUrl || photo.url || ''}
+                            src={
+                              photo.dataUrl && photo.dataUrl.startsWith('data:')
+                                ? photo.dataUrl
+                                : photo.url
+                                  ? `${API_ORIGIN}${photo.url}`
+                                  : photo.dataUrl && photo.dataUrl.startsWith('/')
+                                    ? `${API_ORIGIN}${photo.dataUrl}`
+                                    : photo.dataUrl || ''
+                            }
                             alt={`照片 ${index + 1}`}
                             className="w-full h-32 object-cover rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
                             onError={(e) => {
@@ -183,7 +192,9 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                                 questionId: photo.questionId,
                                 dataUrlLength: photo.dataUrl ? photo.dataUrl.length : 0,
                                 url: photo.url,
-                                fullUrl: photo.dataUrl || photo.url
+                                fullUrl: (photo.dataUrl && photo.dataUrl.startsWith('data:'))
+                                  ? photo.dataUrl
+                                  : (photo.url ? `${API_ORIGIN}${photo.url}` : (photo.dataUrl && photo.dataUrl.startsWith('/') ? `${API_ORIGIN}${photo.dataUrl}` : photo.dataUrl))
                               })
                               e.currentTarget.style.display = 'none'
                             }}
@@ -321,7 +332,15 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                   >
                     {(photo.dataUrl || photo.url) ? (
                       <img
-                        src={photo.dataUrl || photo.url || ''}
+                        src={
+                          photo.dataUrl && photo.dataUrl.startsWith('data:')
+                            ? photo.dataUrl
+                            : photo.url
+                              ? `${API_ORIGIN}${photo.url}`
+                              : photo.dataUrl && photo.dataUrl.startsWith('/')
+                                ? `${API_ORIGIN}${photo.dataUrl}`
+                                : photo.dataUrl || ''
+                        }
                         alt={`照片 ${index + 1}`}
                         className="w-full h-32 object-cover rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
                         onError={(e) => {
@@ -330,7 +349,9 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                             questionId: photo.questionId,
                             dataUrlLength: photo.dataUrl ? photo.dataUrl.length : 0,
                             url: photo.url,
-                            fullUrl: photo.dataUrl || photo.url
+                            fullUrl: (photo.dataUrl && photo.dataUrl.startsWith('data:'))
+                              ? photo.dataUrl
+                              : (photo.url ? `${API_ORIGIN}${photo.url}` : (photo.dataUrl && photo.dataUrl.startsWith('/') ? `${API_ORIGIN}${photo.dataUrl}` : photo.dataUrl))
                           })
                           e.currentTarget.style.display = 'none'
                         }}
@@ -530,7 +551,15 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                   >
                     {(photo.dataUrl || photo.url) ? (
                       <img
-                        src={photo.dataUrl || photo.url || ''}
+                        src={
+                          photo.dataUrl && photo.dataUrl.startsWith('data:')
+                            ? photo.dataUrl
+                            : photo.url
+                              ? `${API_ORIGIN}${photo.url}`
+                              : photo.dataUrl && photo.dataUrl.startsWith('/')
+                                ? `${API_ORIGIN}${photo.dataUrl}`
+                                : photo.dataUrl || ''
+                        }
                         alt={`${question.type === 'tongue-photo' ? '舌象' : '面象'}照片 ${index + 1}`}
                         className="w-full h-32 object-cover rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
                         onError={(e) => {
@@ -539,7 +568,10 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
                             questionId: photo.questionId,
                             dataUrlLength: photo.dataUrl ? photo.dataUrl.length : 0,
                             url: photo.url,
-                            dataUrlContent: photo.dataUrl ? photo.dataUrl.substring(0, 200) : 'N/A'
+                            dataUrlContent: photo.dataUrl ? photo.dataUrl.substring(0, 200) : 'N/A',
+                            resolvedUrl: (photo.dataUrl && photo.dataUrl.startsWith('data:'))
+                              ? photo.dataUrl
+                              : (photo.url ? `${API_ORIGIN}${photo.url}` : (photo.dataUrl && photo.dataUrl.startsWith('/') ? `${API_ORIGIN}${photo.dataUrl}` : photo.dataUrl))
                           })
                           e.currentTarget.style.display = 'none'
                         }}

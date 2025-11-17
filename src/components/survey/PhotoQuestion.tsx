@@ -1,7 +1,7 @@
 import React from 'react'
 import { UseFormRegister, FieldError, UseFormSetValue } from 'react-hook-form'
 import { PhotoQuestion as PhotoQuestionType, PhotoData } from '../../types/survey'
-import PhotoGallery from '../camera/PhotoGallery'
+import GeneralPhotoUpload from '../camera/GeneralPhotoUpload'
 import QuestionWrapper from './QuestionWrapper'
 
 interface PhotoQuestionProps {
@@ -25,23 +25,11 @@ const PhotoQuestion: React.FC<PhotoQuestionProps> = ({
 }) => {
   const currentPhotos = photos.length > 0 ? photos : value || []
 
-  const handleAddPhoto = (photo: PhotoData) => {
-    const updatedPhotos = [...currentPhotos, { ...photo, questionId: question.id }]
-
+  const handlePhotosChange = (newPhotos: PhotoData[]) => {
     // 同时更新表单值和照片状态
-    setValue(question.id, updatedPhotos)
+    setValue(question.id, newPhotos)
     if (onPhotosChange) {
-      onPhotosChange(updatedPhotos)
-    }
-  }
-
-  const handleRemovePhoto = (photoId: string) => {
-    const updatedPhotos = currentPhotos.filter(p => p.id !== photoId)
-
-    // 同时更新表单值和照片状态
-    setValue(question.id, updatedPhotos)
-    if (onPhotosChange) {
-      onPhotosChange(updatedPhotos)
+      onPhotosChange(newPhotos)
     }
   }
 
@@ -70,17 +58,26 @@ const PhotoQuestion: React.FC<PhotoQuestionProps> = ({
       {/* Hidden input for form registration */}
       <input
         type="hidden"
-        {...register(question.id)}
+        {...register(question.id, {
+          required: question.required ? '此项为必填项' : false,
+          validate: () => {
+            // 使用实际的照片数据进行验证
+            if (question.required && currentPhotos.length === 0) {
+              return '请至少拍摄一张照片'
+            }
+            return true
+          }
+        })}
+        value={currentPhotos.length.toString()}
       />
 
-      {/* Photo gallery */}
+      {/* Photo upload component */}
       <div className="space-y-4">
-        <PhotoGallery
+        <GeneralPhotoUpload
           photos={currentPhotos}
-          onAddPhoto={handleAddPhoto}
-          onRemovePhoto={handleRemovePhoto}
+          onPhotosChange={handlePhotosChange}
           maxPhotos={question.maxPhotos}
-          allowFileUpload={true}
+          questionId={question.id}
         />
 
         {/* 照片计数和要求 */}

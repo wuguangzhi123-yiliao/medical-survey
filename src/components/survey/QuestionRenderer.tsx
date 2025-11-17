@@ -1,5 +1,5 @@
 import React from 'react'
-import { UseFormRegister, FieldError, UseFormSetValue, UseFormWatch } from 'react-hook-form'
+import { UseFormRegister, FieldError, UseFormSetValue, UseFormWatch, FieldErrors } from 'react-hook-form'
 import { Question, PhotoData, DependsOn } from '../../types/survey'
 import TextQuestion from './TextQuestion'
 import MultipleChoiceQuestion from './MultipleChoiceQuestion'
@@ -8,13 +8,14 @@ import PhotoQuestion from './PhotoQuestion'
 import DynamicEntryQuestion from './DynamicEntryQuestion'
 import TonguePhotoQuestion from './TonguePhotoQuestion'
 import FacePhotoQuestion from './FacePhotoQuestion'
+import VisitInfoGroup from './VisitInfoGroup'
 
 interface QuestionRendererProps {
   question: Question
   register: UseFormRegister<any>
   setValue: UseFormSetValue<any>
   watch: UseFormWatch<any>
-  errors: Record<string, FieldError>
+  errors: FieldErrors<any>
   photos: Record<string, PhotoData[]>
   onPhotosChange: (questionId: string, photos: PhotoData[]) => void
 }
@@ -29,7 +30,7 @@ const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   onPhotosChange,
 }) => {
   const value = watch(question.id)
-  const error = errors[question.id]
+  const error = (errors as any)[question.id] as FieldError | undefined
   const questionPhotos = photos[question.id] || []
 
   const handlePhotosChange = (newPhotos: PhotoData[]) => {
@@ -72,6 +73,22 @@ const QuestionRenderer: React.FC<QuestionRendererProps> = ({
 
   // Don't render if question has dependencies that aren't met
   if (question.dependsOn && !shouldShowQuestion(question.dependsOn)) {
+    return null
+  }
+
+  // Special grouping: merge outpatient-number + exam-category + barcode-id into one card
+  if (question.id === 'outpatient-number') {
+    return (
+      <VisitInfoGroup
+        question={question as any}
+        register={register}
+        watch={watch}
+        errors={errors as any}
+      />
+    )
+  }
+  if (question.id === 'exam-category' || question.id === 'barcode-id') {
+    // These are rendered inside VisitInfoGroup; skip standalone card
     return null
   }
 

@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { Camera, Upload, Eye } from 'lucide-react'
 import { PhotoData } from '../../types/survey'
-
 import TongueCameraCapture from './TongueCameraCapture'
 import PhotoGallery from './PhotoGallery'
+import { PlatformUtil } from '../../utils/platform'
+import { useMobileCamera } from '../../hooks/useMobileCamera'
 
 interface TonguePhotoUploadProps {
   photos: PhotoData[]
@@ -20,8 +21,11 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
   instructions,
   questionId,
 }) => {
-
   const [showCamera, setShowCamera] = useState(false)
+  
+  // 移动端原生相机
+  const { cameraState, capturePhoto: captureNativePhoto } = useMobileCamera()
+  const isNative = PlatformUtil.isNative()
 
   const handleAddPhoto = (photo: PhotoData) => {
     console.log('📸 TonguePhotoUpload: 添加照片', {
@@ -41,8 +45,17 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
     onPhotosChange(updatedPhotos)
   }
 
-  const handleStartCapture = () => {
-    setShowCamera(true)
+  const handleStartCapture = async () => {
+    // 移动端：使用原生相机（不进行分割）
+    if (isNative) {
+      const photo = await captureNativePhoto() // 不启用分割
+      if (photo) {
+        handleAddPhoto(photo)
+      }
+    } else {
+      // Web端：显示相机界面
+      setShowCamera(true)
+    }
   }
 
   const handleCloseCamera = () => {
@@ -52,6 +65,38 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
   const handleCameraCapture = (photo: PhotoData) => {
     handleAddPhoto(photo)
     // Don't close camera automatically, allow multiple captures
+  }
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files) return
+
+    for (const file of Array.from(files)) {
+      if (photos.length >= maxPhotos) break
+
+      try {
+        console.log('📸 TonguePhotoUpload: 开始处理文件', file.name)
+
+        // 直接读取图像，不进行分割
+        const reader = new FileReader()
+        reader.onload = (event) => {
+          const dataUrl = event.target?.result as string
+          const photo: PhotoData = {
+            id: `photo_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+            blob: file,
+            dataUrl,
+            timestamp: Date.now(),
+            questionId,
+          }
+          handleAddPhoto(photo)
+        }
+        reader.readAsDataURL(file)
+      } catch (error) {
+        console.error('❌ 图片处理失败:', error)
+      }
+    }
+
+    e.target.value = ''
   }
 
   const canAddMore = photos.length < maxPhotos
@@ -65,10 +110,16 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
           <button
             type="button"
             onClick={handleStartCapture}
-            className="btn-primary flex items-center space-x-2"
+            disabled={isNative && cameraState.isCapturing}
+            className="btn-primary flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Camera className="w-4 h-4" />
-            <span>拍摄舌象</span>
+            <span>
+              {isNative && cameraState.isCapturing ? '拍摄中...' : '拍摄舌象'}
+            </span>
+            {isNative && cameraState.isCapturing && (
+              <div className="ml-2 w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+            )}
           </button>
 
           {/* Regular file upload */}
@@ -79,40 +130,17 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
               type="file"
               accept="image/*"
               multiple
-              onChange={(e) => {
-                const files = e.target.files
-                if (!files) return
-
-                Array.from(files).forEach((file) => {
-                  if (photos.length >= maxPhotos) return
-
-                  const reader = new FileReader()
-                  reader.onload = (event) => {
-                    const dataUrl = event.target?.result as string
-                    console.log('📸 TonguePhotoUpload: 文件上传完成', {
-                      fileName: file.name,
-                      fileSize: file.size,
-                      dataUrlLength: dataUrl.length,
-                      dataUrlPrefix: dataUrl.substring(0, 100) + '...'
-                    })
-
-                    const photo: PhotoData = {
-                      id: `photo_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-                      blob: file,
-                      dataUrl,
-                      timestamp: Date.now(),
-                      questionId,
-                    }
-                    handleAddPhoto(photo)
-                  }
-                  reader.readAsDataURL(file)
-                })
-
-                e.target.value = ''
-              }}
+              onChange={handleFileUpload}
               className="hidden"
             />
           </label>
+        </div>
+      )}
+
+      {/* 移动端相机错误提示 */}
+      {isNative && cameraState.error && (
+        <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">
+          {cameraState.error}
         </div>
       )}
 
@@ -125,23 +153,18 @@ const TonguePhotoUpload: React.FC<TonguePhotoUploadProps> = ({
         allowFileUpload={false} // We handle file upload above
       />
 
-      {/* Photo count */}
-      <div className="flex justify-between items-center text-sm">
-        <span className="text-gray-600">
-          已拍摄 {photos.length} / {maxPhotos} 张舌象照片
-        </span>
-        {photos.length > 0 && (
+      {/* Preview hint - shown only when there are photos */}
+      {photos.length > 0 && (
+        <div className="flex justify-end items-center text-sm">
           <span className="text-green-600 flex items-center space-x-1">
             <Eye className="w-4 h-4" />
             <span>点击照片可预览</span>
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
-
-
-      {/* Camera modal */}
-      {showCamera && (
+      {/* Camera modal - 仅Web端显示 */}
+      {!isNative && showCamera && (
         <TongueCameraCapture
           onCapture={handleCameraCapture}
           onClose={handleCloseCamera}

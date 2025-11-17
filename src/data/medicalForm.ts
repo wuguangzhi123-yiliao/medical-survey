@@ -151,15 +151,14 @@ export const medicalForm: Survey = {
         {
           id: 'smoking-status',
           type: 'multiple-choice',
-          title: '吸烟情况',
+          title: '是否吸烟',
           required: false,
           allowPhotos: false,
           allowMultiple: false,
           options: [
-            { id: 'never', label: '从不吸烟', value: '从不吸烟' },
-            { id: 'quit', label: '已戒烟', value: '已戒烟' },
-            { id: 'occasional', label: '偶尔吸烟', value: '偶尔吸烟' },
-            { id: 'regular', label: '经常吸烟', value: '经常吸烟' },
+            { id: 'yes-not-quit', label: '是，未戒', value: '是，未戒' },
+            { id: 'no-quit', label: '否，已戒', value: '否，已戒' },
+            { id: 'never', label: '从不', value: '从不' },
           ],
         },
         {

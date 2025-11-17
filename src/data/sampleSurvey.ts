@@ -31,6 +31,34 @@ export const sampleSurvey: Survey = {
           maxLength: 50,
         },
         {
+          id: 'outpatient-number',
+          type: 'text',
+          title: '门诊/检查信息',
+          required: false,
+          allowPhotos: false,
+          placeholder: '请输入门诊号或病人号',
+          maxLength: 50,
+        },
+        {
+          id: 'exam-category',
+          type: 'text',
+          title: '检查类别',
+          required: false,
+          allowPhotos: false,
+          placeholder: '例如：无痛肠镜',
+          maxLength: 50,
+        },
+        {
+          id: 'barcode-id',
+          type: 'text',
+          title: '条码编号',
+          description: '例如：20251024198',
+          required: false,
+          allowPhotos: false,
+          placeholder: '请输入条码编号',
+          maxLength: 50,
+        },
+        {
           id: 'gender',
           type: 'multiple-choice',
           title: '性别',
@@ -74,6 +102,7 @@ export const sampleSurvey: Survey = {
         },
       ],
     },
+    // 原“就诊信息”模块已移除，相关字段合并到基本信息中
     {
       id: 'section-2',
       title: '个人史',
@@ -87,9 +116,9 @@ export const sampleSurvey: Survey = {
           allowPhotos: false,
           allowMultiple: false,
           options: [
-            { id: 'yes-current', label: '是，未戒', value: 'yes-current' },
-            { id: 'no-quit', label: '否，已戒', value: 'no-quit' },
-            { id: 'never', label: '从不', value: 'never' },
+            { id: 'yes-not-quit', label: '是，未戒', value: '是，未戒' },
+            { id: 'no-quit', label: '否，已戒', value: '否，已戒' },
+            { id: 'never', label: '从不', value: '从不' },
           ],
         },
         {
@@ -125,8 +154,20 @@ export const sampleSurvey: Survey = {
           allowPhotos: false,
           allowMultiple: false,
           options: [
-            { id: 'no', label: '无', value: 'no' },
-            { id: 'yes', label: '有', value: 'yes' },
+            { id: 'no', label: '无', value: '无' },
+            { id: 'yes', label: '有', value: '有' },
+          ],
+        },
+        {
+          id: 'colorectal-cancer-family-history',
+          type: 'multiple-choice',
+          title: '结直肠癌家族史',
+          required: false,
+          allowPhotos: false,
+          allowMultiple: false,
+          options: [
+            { id: 'no', label: '无', value: '无' },
+            { id: 'yes', label: '有', value: '有' },
           ],
         },
         {
@@ -140,7 +181,22 @@ export const sampleSurvey: Survey = {
           maxLength: 100,
           dependsOn: {
             questionId: 'gastric-cancer-family-history',
-            value: 'yes',
+            value: '有',
+            condition: 'equals'
+          }
+        },
+        {
+          id: 'colorectal-family-member-details',
+          type: 'text',
+          title: '请填写具体人员（结直肠癌）',
+          description: '请详细说明患结直肠癌的家族成员',
+          required: false,
+          allowPhotos: false,
+          placeholder: '如：父亲、母亲、兄弟姐妹、祖父母等',
+          maxLength: 100,
+          dependsOn: {
+            questionId: 'colorectal-cancer-family-history',
+            value: '有',
             condition: 'equals'
           }
         },
@@ -265,7 +321,6 @@ export const sampleSurvey: Survey = {
           id: 'tongue-photos',
           type: 'tongue-photo',
           title: '舌象采集',
-          description: '请使用引导拍摄功能获取高质量的舌象照片',
           required: true,
           allowPhotos: true,
           maxPhotos: 10,
@@ -274,7 +329,6 @@ export const sampleSurvey: Survey = {
           id: 'face-photos',
           type: 'face-photo',
           title: '面象采集',
-          description: '请使用引导拍摄功能获取高质量的面象照片',
           required: true,
           allowPhotos: true,
           maxPhotos: 10,
@@ -288,28 +342,6 @@ export const sampleSurvey: Survey = {
           allowPhotos: false,
           placeholder: '请输入医院名称...',
           maxLength: 100,
-        },
-        {
-          id: 'data-entry-person',
-          type: 'text',
-          title: '录入人',
-          description: '请填写录入人姓名',
-          required: true,
-          allowPhotos: false,
-          placeholder: '请输入录入人姓名...',
-          maxLength: 50,
-        },
-        {
-          id: 'data-accuracy',
-          type: 'multiple-choice',
-          title: '信息确认',
-          description: '我确认以上填写的信息真实准确',
-          required: true,
-          allowPhotos: false,
-          allowMultiple: false,
-          options: [
-            { id: 'confirm', label: '确认', value: 'confirm' },
-          ],
         },
       ],
     },

@@ -131,27 +131,30 @@ const PhotoGallery: React.FC<PhotoGalleryProps> = ({
       {photos.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {photos.map((photo) => (
-            <div key={photo.id} className="relative group">
-              <img
-                src={photo.dataUrl}
-                alt={`Photo ${photo.id}`}
-                className="photo-thumbnail cursor-pointer hover:opacity-80 transition-opacity"
-                onClick={() => setSelectedPhoto(photo)}
-              />
-              
-              {/* Photo actions */}
-              <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onRemovePhoto(photo.id)
-                  }}
-                  className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
-                  title="删除照片"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+            <div key={photo.id} className="group">
+              {/* Tight wrapper sized to the thumbnail to ensure overlay anchors to the image corner */}
+              <div className="relative inline-block">
+                <img
+                  src={photo.dataUrl}
+                  alt={`Photo ${photo.id}`}
+                  className="photo-thumbnail cursor-pointer hover:opacity-80 transition-opacity block"
+                  onClick={() => setSelectedPhoto(photo)}
+                />
+                
+                {/* Photo actions */}
+                <div className="absolute top-1 right-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onRemovePhoto(photo.id)
+                    }}
+                    className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                    title="删除照片"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}

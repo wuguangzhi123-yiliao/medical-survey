@@ -1,0 +1,312 @@
+{% extends 'admin/layout.html' %}
+
+{% block title %}数据导出{% endblock %}
+
+{% block content %}
+  <div class="card" style="max-width: 800px; margin: 0 auto;">
+    <div style="display:flex; align-items:center; margin-bottom:20px;">
+      <svg style="width:24px; height:24px; margin-right:10px; color:#3b82f6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+      </svg>
+      <h2 style="margin:0;">导出问卷数据</h2>
+    </div>
+    <p style="color:#6b7280; margin-bottom: 24px;">可将问卷信息导出为 JSON 或 CSV 文件，支持导出关联的照片文件。</p>
+
+    <form method="post" class="export-form">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="format">导出格式</label>
+          <select id="format" name="format" class="modern-select">
+            <option value="csv" {% if filters.format == 'csv' %}selected{% endif %}>CSV（表格）</option>
+            <option value="json" {% if filters.format == 'json' %}selected{% endif %}>JSON（数据）</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="status">问卷状态</label>
+          <select id="status" name="status" class="modern-select">
+            <option value="all" {% if filters.status == 'all' %}selected{% endif %}>全部</option>
+            <option value="submitted" {% if filters.status == 'submitted' %}selected{% endif %}>已提交</option>
+            <option value="reviewed" {% if filters.status == 'reviewed' %}selected{% endif %}>已审核</option>
+            <option value="archived" {% if filters.status == 'archived' %}selected{% endif %}>已归档</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="startDate">开始日期</label>
+          <input type="date" id="startDate" name="startDate" class="modern-input" value="{{ filters.start_date }}">
+        </div>
+        <div class="form-group">
+          <label for="endDate">结束日期</label>
+          <input type="date" id="endDate" name="endDate" class="modern-input" value="{{ filters.end_date }}">
+        </div>
+      </div>
+      
+      <div class="export-options">
+        <label class="checkbox-card">
+          <input type="checkbox" id="includePhotos" name="includePhotos" value="true">
+          <div class="checkbox-card-content">
+            <div class="checkbox-card-icon">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              </svg>
+            </div>
+            <div class="checkbox-card-text">
+              <strong>包含照片文件</strong>
+              <p>将所有关联照片打包到ZIP文件中，按问卷编号分类存储</p>
+            </div>
+          </div>
+        </label>
+      </div>
+      
+      <div style="margin-top:24px;">
+        <button type="submit" class="export-button">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          <span>生成导出文件</span>
+        </button>
+      </div>
+    </form>
+
+    {% if download_url %}
+      <div class="download-card">
+        <div class="download-icon">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+        </div>
+        <h3>导出成功！</h3>
+        <p>您的数据已准备就绪，点击下方按钮下载</p>
+        <a href="{{ download_url }}" class="download-button">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"></path>
+          </svg>
+          <span>下载导出文件</span>
+        </a>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px 20px;
+  margin-bottom: 24px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.modern-input {
+  padding: 10px 14px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+
+.modern-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.modern-select {
+  padding: 10px 14px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.modern-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.export-options {
+  margin: 24px 0;
+}
+
+.checkbox-card {
+  display: block;
+  cursor: pointer;
+}
+
+.checkbox-card input[type="checkbox"] {
+  display: none;
+}
+
+.checkbox-card-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+  background: linear-gradient(135deg, #f9fafb 0%, #ffffff 100%);
+  border: 2px solid #e5e7eb;
+  border-radius: 12px;
+  transition: all 0.3s;
+}
+
+.checkbox-card input[type="checkbox"]:checked + .checkbox-card-content {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #3b82f6;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+}
+
+.checkbox-card:hover .checkbox-card-content {
+  border-color: #3b82f6;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+
+.checkbox-card-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.checkbox-card-icon svg {
+  width: 24px;
+  height: 24px;
+  color: white;
+}
+
+.checkbox-card-text {
+  flex: 1;
+}
+
+.checkbox-card-text strong {
+  display: block;
+  font-size: 16px;
+  color: #1f2937;
+  margin-bottom: 4px;
+}
+
+.checkbox-card-text p {
+  margin: 0;
+  font-size: 14px;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.export-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+.export-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.export-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.4);
+}
+
+.download-card {
+  margin-top: 32px;
+  padding: 32px;
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border: 2px solid #10b981;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.download-icon {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border-radius: 50%;
+  margin: 0 auto 16px;
+}
+
+.download-icon svg {
+  width: 32px;
+  height: 32px;
+  color: white;
+}
+
+.download-card h3 {
+  font-size: 24px;
+  color: #065f46;
+  margin: 0 0 8px 0;
+}
+
+.download-card p {
+  font-size: 16px;
+  color: #047857;
+  margin: 0 0 24px 0;
+}
+
+.download-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 32px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s;
+  box-shadow: 0 4px 8px rgba(16, 185, 129, 0.3);
+}
+
+.download-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.download-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
+}
+
+@media (max-width: 768px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .checkbox-card-content {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+</style>
+{% endblock %}
+

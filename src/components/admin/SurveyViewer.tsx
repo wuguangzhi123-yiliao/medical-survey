@@ -11,11 +11,12 @@ import {
   Download,
   ArrowLeft,
   TestTube,
-  Bug
+  Bug,
+  Trash2
 } from 'lucide-react'
-import { getSubmittedSurveys, SubmittedSurvey, generateDisplayIdentifier } from '../../utils/localStorage'
+import { getSubmittedSurveys, SubmittedSurvey, generateDisplayIdentifier, deleteSubmittedSurvey } from '../../utils/localStorage'
 import SurveyDetailView from './SurveyDetailView'
-import { adminApi } from '../../services/api'
+import { adminApi, surveyApi } from '../../services/api'
 import { printMultipleSurveyReports, printStatisticsReport } from '../../utils/pdfExport'
 
 interface SurveyViewerProps {
@@ -124,10 +125,12 @@ const SurveyViewer: React.FC<SurveyViewerProps> = ({ onLogout }) => {
               photos: photos.map(photo => ({
                 id: photo.id,
                 questionId: photo.questionId,
-                dataUrl: photo.url || null, // 使用相对路径
-                url: photo.url, // 保留原始相对路径
+                // 不再把相对路径放进dataUrl，避免误判
+                dataUrl: '',
+                url: photo.url, // 仅保留相对路径
                 timestamp: new Date(photo.uploadedAt).getTime(),
-                blob: undefined, // blob字段在API数据中不存在
+                // @ts-ignore
+                blob: undefined,
               })),
               submittedAt: new Date(item.createdAt).toLocaleString('zh-CN'),
               timestamp: new Date(item.createdAt).getTime(),
@@ -224,6 +227,31 @@ const SurveyViewer: React.FC<SurveyViewerProps> = ({ onLogout }) => {
     } catch (error) {
       console.error('统计报告打印失败:', error)
       alert('统计报告打印失败，请重试')
+    }
+  }
+
+  // 删除问卷提交
+  const handleDeleteSubmission = async (submission: SubmittedSurvey) => {
+    try {
+      if (!confirm(`确定删除该问卷记录？\n编号: ${submission.surveyNumber || submission.submissionId || submission.id}`)) {
+        return
+      }
+
+      if (!useLocalStorage) {
+        const resp = await surveyApi.delete(submission.id)
+        if (!resp.success) throw new Error(resp.error || '删除失败')
+      } else {
+        deleteSubmittedSurvey(submission.id)
+      }
+
+      setSubmissions(prev => prev.filter(s => s.id !== submission.id))
+      setFilteredSubmissions(prev => prev.filter(s => s.id !== submission.id))
+      if (selectedSubmission?.id === submission.id) setSelectedSubmission(null)
+
+      alert('已删除')
+    } catch (e: any) {
+      console.error('删除失败:', e)
+      alert(`删除失败：${e?.message || '未知错误'}`)
     }
   }
 
@@ -402,6 +430,14 @@ const SurveyViewer: React.FC<SurveyViewerProps> = ({ onLogout }) => {
                         >
                           <Eye className="w-4 h-4 mr-1" />
                           查看详情
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSubmission(submission)}
+                          className="inline-flex items-center ml-3 px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
+                          title="删除"
+                        >
+                          <Trash2 className="w-4 h-4 mr-1" />
+                          删除
                         </button>
                       </td>
                     </tr>

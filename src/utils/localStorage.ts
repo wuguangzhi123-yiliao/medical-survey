@@ -1,10 +1,21 @@
 import { SurveyResponse, PhotoData } from '../types/survey'
+import { FileStorage } from './fileStorage'
+import { UnifiedStorage } from './storage'
+import { PlatformUtil } from './platform'
 
 // 本地存储的键名
 const STORAGE_KEYS = {
   SUBMITTED_SURVEYS: 'submitted_surveys',
   SURVEY_HISTORY: 'survey_history',
   USER_PREFERENCES: 'user_preferences'
+}
+
+// 存储的照片数据（只包含元数据，不包含 base64）
+export interface StoredPhotoData {
+  id: string
+  questionId: string
+  filePath: string // 文件路径（移动端）或 dataUrl（Web端）
+  timestamp: number
 }
 
 // 从问卷回答中提取姓名的辅助函数
@@ -154,7 +165,7 @@ export interface SubmittedSurvey {
   submissionId?: string
   surveyNumber?: string // 添加问卷编号字段
   responses: Record<string, any>
-  photos: PhotoData[]
+  photos: StoredPhotoData[] // 只存储元数据，不存储 base64
   submittedAt: string
   timestamp: number
   completed: boolean
@@ -176,65 +187,56 @@ export interface SurveyHistory {
 }
 
 // 保存已提交的问卷到本地存储
-export const saveSubmittedSurvey = (surveyResponse: SurveyResponse, surveyTitle: string, submissionId?: string, surveyNumber?: string): SubmittedSurvey => {
+export const saveSubmittedSurvey = async (
+  surveyResponse: SurveyResponse, 
+  surveyTitle: string, 
+  submissionId?: string, 
+  surveyNumber?: string
+): Promise<SubmittedSurvey> => {
   try {
     console.log('🔄 开始保存问卷数据:', {
       surveyTitle,
       submissionId,
       responsesCount: Object.keys(surveyResponse.responses).length,
       photosCount: surveyResponse.photos.length,
-      responsesKeys: Object.keys(surveyResponse.responses),
-      tonguePhotosInResponses: surveyResponse.responses['tongue-photos'],
-      facePhotosInResponses: surveyResponse.responses['face-photos']
+      platform: PlatformUtil.getPlatform()
     })
 
-    // 处理照片数据，确保dataUrl可以持久化
-    const processedPhotos = surveyResponse.photos.map((photo, index) => {
-      console.log(`📸 处理照片 ${index + 1}:`, {
+    // 处理照片数据：保存到文件系统，只存储元数据
+    const storedPhotos: StoredPhotoData[] = []
+    
+    for (let i = 0; i < surveyResponse.photos.length; i++) {
+      const photo = surveyResponse.photos[i]
+      console.log(`📸 处理照片 ${i + 1}/${surveyResponse.photos.length}:`, {
         id: photo.id,
         questionId: photo.questionId,
-        hasDataUrl: !!photo.dataUrl,
-        dataUrlLength: photo.dataUrl ? photo.dataUrl.length : 0,
-        dataUrlPrefix: photo.dataUrl ? photo.dataUrl.substring(0, 100) + '...' : 'N/A',
         hasBlob: !!photo.blob,
         blobSize: photo.blob ? photo.blob.size : 0
       })
 
-      // 检查dataUrl是否是有效的base64图片数据
-      if (photo.dataUrl && photo.dataUrl.length < 100) {
-        console.error(`❌ 照片 ${photo.id} 的dataUrl异常短:`, {
-          length: photo.dataUrl.length,
-          content: photo.dataUrl,
-          type: typeof photo.dataUrl,
-          isString: typeof photo.dataUrl === 'string',
-          startsWithData: photo.dataUrl.startsWith('data:'),
-          photoObject: photo
+      try {
+        // 保存照片到文件系统（移动端）或使用 dataUrl（Web端）
+        const filePath = await FileStorage.savePhoto(
+          photo, 
+          surveyResponse.surveyId, 
+          photo.questionId || 'unknown'
+        )
+        
+        storedPhotos.push({
+          id: photo.id,
+          questionId: photo.questionId || 'unknown',
+          filePath,
+          timestamp: photo.timestamp
         })
-      } else if (photo.dataUrl && !photo.dataUrl.startsWith('data:image')) {
-        console.error(`❌ 照片 ${photo.id} 的dataUrl格式无效:`, {
-          length: photo.dataUrl.length,
-          prefix: photo.dataUrl.substring(0, 50),
-          type: typeof photo.dataUrl
-        })
+        
+        console.log(`✅ 照片 ${i + 1} 已保存:`, filePath.substring(0, 50))
+      } catch (error) {
+        console.error(`❌ 保存照片 ${i + 1} 失败:`, error)
+        // 继续处理其他照片
       }
-
-      return {
-        ...photo,
-        // 确保dataUrl字段存在并且可以持久化
-        dataUrl: photo.dataUrl || '',
-        // 将blob转换为可序列化的格式
-        blob: undefined // 移除blob，因为它不能被JSON序列化
-      }
-    })
-
-    console.log('📸 处理后的照片数据:', processedPhotos.length, '张照片')
-    if (processedPhotos.length > 0) {
-      console.log('📸 第一张照片详情:', {
-        id: processedPhotos[0].id,
-        questionId: processedPhotos[0].questionId,
-        dataUrlPreview: processedPhotos[0].dataUrl.substring(0, 50) + '...'
-      })
     }
+
+    console.log('📸 处理后的照片数据:', storedPhotos.length, '张照片')
 
     const submittedSurvey: SubmittedSurvey = {
       id: `submission_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -243,62 +245,52 @@ export const saveSubmittedSurvey = (surveyResponse: SurveyResponse, surveyTitle:
       submissionId,
       surveyNumber,
       responses: surveyResponse.responses,
-      photos: processedPhotos,
+      photos: storedPhotos, // 只存储元数据，不存储 base64
       submittedAt: new Date().toLocaleString('zh-CN'),
       timestamp: surveyResponse.timestamp,
       completed: surveyResponse.completed,
       statistics: {
         totalQuestions: Object.keys(surveyResponse.responses).length,
         answeredQuestions: Object.values(surveyResponse.responses).filter(v => v !== null && v !== undefined && v !== '').length,
-        totalPhotos: processedPhotos.length
+        totalPhotos: storedPhotos.length
       }
     }
 
     // 获取现有的已提交问卷列表
-    const existingSubmissions = getSubmittedSurveys()
+    const existingSubmissions = await getSubmittedSurveys()
     console.log('📋 现有问卷数量:', existingSubmissions.length)
 
     existingSubmissions.push(submittedSurvey)
     console.log('📋 添加新问卷后数量:', existingSubmissions.length)
 
-    // 保存到本地存储
+    // 保存到本地存储（使用 UnifiedStorage）
     const dataToSave = JSON.stringify(existingSubmissions)
 
-    // 检查localStorage容量
+    // 检查数据大小
     const dataSize = dataToSave.length
-    const maxSize = 5 * 1024 * 1024 // 5MB (大多数浏览器的localStorage限制)
-
-    console.log('💾 准备写入localStorage:', {
+    console.log('💾 准备写入存储:', {
       dataSize: dataSize,
       dataSizeMB: (dataSize / 1024 / 1024).toFixed(2) + 'MB',
-      maxSizeMB: (maxSize / 1024 / 1024).toFixed(2) + 'MB',
-      usage: ((dataSize / maxSize) * 100).toFixed(2) + '%'
+      platform: PlatformUtil.getPlatform(),
+      photosCount: storedPhotos.length
     })
 
-    if (dataSize > maxSize) {
-      console.error('❌ localStorage容量超限:', {
-        dataSize,
-        maxSize,
-        overage: dataSize - maxSize
-      })
-      throw new Error('数据过大，无法保存到localStorage')
-    }
-
     try {
-      localStorage.setItem(STORAGE_KEYS.SUBMITTED_SURVEYS, dataToSave)
-      console.log('✅ 数据已写入localStorage，大小:', dataSize, '字符')
+      // 使用 UnifiedStorage 代替 localStorage
+      await UnifiedStorage.setItem(STORAGE_KEYS.SUBMITTED_SURVEYS, dataToSave)
+      console.log('✅ 数据已写入存储，大小:', (dataSize / 1024).toFixed(2), 'KB')
     } catch (error) {
-      console.error('❌ localStorage写入失败:', error)
-      throw new Error('localStorage写入失败，可能是容量不足')
+      console.error('❌ 存储写入失败:', error)
+      throw new Error('存储写入失败，可能是容量不足')
     }
 
     // 验证保存是否成功
-    const savedData = localStorage.getItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
+    const savedData = await UnifiedStorage.getItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
     const parsedData = savedData ? JSON.parse(savedData) : []
     console.log('✅ 验证保存结果，问卷数量:', parsedData.length)
 
     // 更新问卷历史记录
-    updateSurveyHistory(submittedSurvey)
+    await updateSurveyHistory(submittedSurvey)
 
     console.log('✅ 问卷数据已保存到本地存储:', submittedSurvey.id)
     return submittedSurvey
@@ -309,10 +301,10 @@ export const saveSubmittedSurvey = (surveyResponse: SurveyResponse, surveyTitle:
 }
 
 // 获取所有已提交的问卷
-export const getSubmittedSurveys = (): SubmittedSurvey[] => {
+export const getSubmittedSurveys = async (): Promise<SubmittedSurvey[]> => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
-    console.log('🔍 从localStorage读取的原始数据:', stored)
+    const stored = await UnifiedStorage.getItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
+    console.log('🔍 从存储读取的数据长度:', stored?.length || 0)
 
     const surveys = stored ? JSON.parse(stored) : []
     console.log('📊 解析后的问卷数量:', surveys.length)
@@ -326,9 +318,8 @@ export const getSubmittedSurveys = (): SubmittedSurvey[] => {
           photoDetails: survey.photos.map((p: any) => ({
             id: p.id,
             questionId: p.questionId,
-            hasDataUrl: !!p.dataUrl,
-            dataUrlLength: p.dataUrl?.length,
-            dataUrlPrefix: p.dataUrl?.substring(0, 50) + '...'
+            hasFilePath: !!p.filePath,
+            filePath: p.filePath?.substring(0, 50) + '...'
           }))
         })
       }
@@ -344,7 +335,7 @@ export const getSubmittedSurveys = (): SubmittedSurvey[] => {
       }
     }))
 
-    console.log('✅ 处理后的问卷数据:', processedSurveys)
+    console.log('✅ 处理后的问卷数据:', processedSurveys.length, '份')
     return processedSurveys
   } catch (error) {
     console.error('❌ 获取已提交问卷失败:', error)
@@ -363,34 +354,44 @@ export const fileToBase64 = (file: File): Promise<string> => {
 }
 
 // 清除所有已提交的问卷数据（用于测试或重置）
-export const clearSubmittedSurveys = (): void => {
+export const clearSubmittedSurveys = async (): Promise<void> => {
   try {
-    localStorage.removeItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
-    localStorage.removeItem(STORAGE_KEYS.SURVEY_HISTORY)
-    console.log('✅ 已清除所有问卷数据')
+    await UnifiedStorage.removeItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
+    await UnifiedStorage.removeItem(STORAGE_KEYS.SURVEY_HISTORY)
+    // 清理文件系统中的照片
+    await FileStorage.clearAll()
+    console.log('✅ 已清除所有问卷数据和照片')
   } catch (error) {
     console.error('清除问卷数据失败:', error)
   }
 }
 
 // 根据ID获取特定的已提交问卷
-export const getSubmittedSurveyById = (id: string): SubmittedSurvey | null => {
-  const submissions = getSubmittedSurveys()
+export const getSubmittedSurveyById = async (id: string): Promise<SubmittedSurvey | null> => {
+  const submissions = await getSubmittedSurveys()
   return submissions.find(s => s.id === id) || null
 }
 
 // 根据问卷ID获取所有提交记录
-export const getSubmissionsBySurveyId = (surveyId: string): SubmittedSurvey[] => {
-  const submissions = getSubmittedSurveys()
+export const getSubmissionsBySurveyId = async (surveyId: string): Promise<SubmittedSurvey[]> => {
+  const submissions = await getSubmittedSurveys()
   return submissions.filter(s => s.surveyId === surveyId)
 }
 
 // 删除已提交的问卷
-export const deleteSubmittedSurvey = (id: string): boolean => {
+export const deleteSubmittedSurvey = async (id: string): Promise<boolean> => {
   try {
-    const submissions = getSubmittedSurveys()
+    const submissions = await getSubmittedSurveys()
+    const survey = submissions.find(s => s.id === id)
+    
+    // 删除照片文件
+    if (survey && survey.photos) {
+      const filePaths = survey.photos.map(p => p.filePath)
+      await FileStorage.deletePhotos(filePaths)
+    }
+    
     const filteredSubmissions = submissions.filter(s => s.id !== id)
-    localStorage.setItem(STORAGE_KEYS.SUBMITTED_SURVEYS, JSON.stringify(filteredSubmissions))
+    await UnifiedStorage.setItem(STORAGE_KEYS.SUBMITTED_SURVEYS, JSON.stringify(filteredSubmissions))
     return true
   } catch (error) {
     console.error('删除已提交问卷失败:', error)
@@ -399,9 +400,9 @@ export const deleteSubmittedSurvey = (id: string): boolean => {
 }
 
 // 更新问卷历史记录
-const updateSurveyHistory = (submission: SubmittedSurvey): void => {
+const updateSurveyHistory = async (submission: SubmittedSurvey): Promise<void> => {
   try {
-    const history = getSurveyHistory()
+    const history = await getSurveyHistory()
     const existingHistory = history.find(h => h.surveyId === submission.surveyId)
 
     if (existingHistory) {
@@ -418,16 +419,16 @@ const updateSurveyHistory = (submission: SubmittedSurvey): void => {
       })
     }
 
-    localStorage.setItem(STORAGE_KEYS.SURVEY_HISTORY, JSON.stringify(history))
+    await UnifiedStorage.setItem(STORAGE_KEYS.SURVEY_HISTORY, JSON.stringify(history))
   } catch (error) {
     console.error('更新问卷历史失败:', error)
   }
 }
 
 // 获取问卷历史记录
-export const getSurveyHistory = (): SurveyHistory[] => {
+export const getSurveyHistory = async (): Promise<SurveyHistory[]> => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEYS.SURVEY_HISTORY)
+    const stored = await UnifiedStorage.getItem(STORAGE_KEYS.SURVEY_HISTORY)
     return stored ? JSON.parse(stored) : []
   } catch (error) {
     console.error('获取问卷历史失败:', error)
@@ -436,11 +437,20 @@ export const getSurveyHistory = (): SurveyHistory[] => {
 }
 
 // 打印单个已提交问卷
-export const printSubmittedSurvey = (submission: SubmittedSurvey): void => {
+export const printSubmittedSurvey = async (submission: SubmittedSurvey): Promise<void> => {
   try {
+    // 加载照片数据
+    const loadedPhotos = await loadSurveyPhotos(submission)
+    
+    // 创建临时提交对象，包含加载的照片
+    const submissionWithPhotos = {
+      ...submission,
+      photos: loadedPhotos as any // 转换为兼容格式
+    }
+
     const { printSurveyReport } = require('./pdfExport')
 
-    printSurveyReport(submission, {
+    printSurveyReport(submissionWithPhotos, {
       includePhotos: true,
       includeResponses: true,
       includeStatistics: true,
@@ -454,17 +464,27 @@ export const printSubmittedSurvey = (submission: SubmittedSurvey): void => {
 }
 
 // 打印所有已提交问卷
-export const printAllSubmittedSurveys = (): void => {
+export const printAllSubmittedSurveys = async (): Promise<void> => {
   try {
-    const submissions = getSubmittedSurveys()
+    const submissions = await getSubmittedSurveys()
 
     if (submissions.length === 0) {
       throw new Error('没有数据可打印')
     }
 
+    // 加载所有问卷的照片数据
+    const submissionsWithPhotos = []
+    for (const submission of submissions) {
+      const loadedPhotos = await loadSurveyPhotos(submission)
+      submissionsWithPhotos.push({
+        ...submission,
+        photos: loadedPhotos as any // 转换为兼容格式
+      })
+    }
+
     const { printMultipleSurveyReports } = require('./pdfExport')
 
-    printMultipleSurveyReports(submissions, {
+    printMultipleSurveyReports(submissionsWithPhotos, {
       includePhotos: true,
       includeResponses: true,
       includeStatistics: true,
@@ -478,10 +498,11 @@ export const printAllSubmittedSurveys = (): void => {
 }
 
 // 清空所有已提交问卷（谨慎使用）
-export const clearAllSubmittedSurveys = (): boolean => {
+export const clearAllSubmittedSurveys = async (): Promise<boolean> => {
   try {
-    localStorage.removeItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
-    localStorage.removeItem(STORAGE_KEYS.SURVEY_HISTORY)
+    await UnifiedStorage.removeItem(STORAGE_KEYS.SUBMITTED_SURVEYS)
+    await UnifiedStorage.removeItem(STORAGE_KEYS.SURVEY_HISTORY)
+    await FileStorage.clearAll()
     return true
   } catch (error) {
     console.error('清空问卷记录失败:', error)
@@ -490,19 +511,68 @@ export const clearAllSubmittedSurveys = (): boolean => {
 }
 
 // 获取存储统计信息
-export const getStorageStats = () => {
-  const submissions = getSubmittedSurveys()
-  const history = getSurveyHistory()
+export const getStorageStats = async () => {
+  const submissions = await getSubmittedSurveys()
+  const history = await getSurveyHistory()
   
   const totalPhotos = submissions.reduce((sum, s) => sum + s.photos.length, 0)
   const totalQuestions = submissions.reduce((sum, s) => sum + (s.statistics?.totalQuestions || 0), 0)
+  
+  // 获取文件存储信息
+  const fileStorageInfo = await FileStorage.getStorageInfo()
   
   return {
     totalSubmissions: submissions.length,
     totalSurveys: history.length,
     totalPhotos,
     totalQuestions,
-    storageUsed: new Blob([JSON.stringify(submissions)]).size,
+    metadataSize: new Blob([JSON.stringify(submissions)]).size,
+    photoFilesSize: fileStorageInfo.totalSize,
     lastSubmission: submissions.length > 0 ? submissions[submissions.length - 1].submittedAt : null
+  }
+}
+
+// 加载问卷的照片数据（将文件路径转换为 dataUrl）
+export const loadSurveyPhotos = async (survey: SubmittedSurvey): Promise<PhotoData[]> => {
+  const photos: PhotoData[] = []
+  
+  for (const storedPhoto of survey.photos) {
+    try {
+      const dataUrl = await FileStorage.readPhoto(storedPhoto.filePath)
+      photos.push({
+        id: storedPhoto.id,
+        questionId: storedPhoto.questionId,
+        dataUrl,
+        timestamp: storedPhoto.timestamp,
+        blob: new Blob(), // 空 Blob，仅用于满足接口要求
+      })
+    } catch (error) {
+      console.error('加载照片失败:', storedPhoto.filePath, error)
+      // 添加占位符
+      photos.push({
+        id: storedPhoto.id,
+        questionId: storedPhoto.questionId,
+        dataUrl: '',
+        timestamp: storedPhoto.timestamp,
+        blob: new Blob(),
+      })
+    }
+  }
+  
+  return photos
+}
+
+// 加载问卷详情（包含照片数据）
+export const getSubmittedSurveyByIdWithPhotos = async (id: string): Promise<(SubmittedSurvey & { loadedPhotos: PhotoData[] }) | null> => {
+  const survey = await getSubmittedSurveyById(id)
+  if (!survey) {
+    return null
+  }
+  
+  const loadedPhotos = await loadSurveyPhotos(survey)
+  
+  return {
+    ...survey,
+    loadedPhotos
   }
 }

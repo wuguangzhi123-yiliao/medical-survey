@@ -136,21 +136,3 @@ output.json
 # CocoaPods (iOS)
 Pods/
 Podfile.lock
-
-# Server files
-server/uploads/
-server/mongodb/data/
-server/mongodb/backup/
-server/python-segmentation/venv/
-server/python-segmentation/models/*.pt
-server/CnOCR-master/data/
-server/CnOCR-master/__pycache__/
-server/xm/*.pt
-
-# Build artifacts
-*.jks
-*.keystore
-android/app/my-release-key.jks
-
-# Cursor
-.cursor/

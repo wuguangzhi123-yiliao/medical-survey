@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"date":{"$numberInt":"1"}},"name":"date_1","background":true,"unique":true}],"uuid":"4fdb7535e1a9421d96e654718cf61a03","collectionName":"surveynumbers","type":"collection"}

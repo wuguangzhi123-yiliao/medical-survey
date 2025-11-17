@@ -425,7 +425,11 @@ const SurveyManagement: React.FC = () => {
                     <div className="flex items-center space-x-2">
                       <User className="w-4 h-4 text-gray-400" />
                       <span className="text-sm text-gray-900">
-                        {submission.responses.name || '匿名用户'}
+                        {(submission.responses.name || '匿名用户')}{(() => {
+                          const r = submission.responses || {}
+                          const cn = r['outpatient-number'] || r['门诊号'] || r['病人号'] || r['门诊号 / 病人号'] || r['caseNumber']
+                          return cn ? `（${cn}）` : ''
+                        })()}
                       </span>
                     </div>
                   </td>
