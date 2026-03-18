@@ -139,6 +139,9 @@ Podfile.lock
 
 # MongoDB data
 server/mongodb/
+server/mongodb/**
+*.zip
+mongod.lock
 *.wt
 mongod.lock
 WiredTiger
@@ -152,6 +155,13 @@ __pycache__/
 venv/
 .venv/
 *.egg-info/
+
+# Large model files
+*.pt
+*.onnx
+!server/ODmodel/weights/*.pt
+!server/ODmodel/weights/*.onnx
+server/python-segmentation/models/
 
 # Uploads
 server/uploads/
