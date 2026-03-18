@@ -788,8 +788,8 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'left', label: '左', value: 'left' },
-                { id: 'right', label: '右', value: 'right' },
+                { id: 'left', label: '左', value: '左' },
+                { id: 'right', label: '右', value: '右' },
               ],
             },
             {
@@ -800,8 +800,8 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'no', label: '否', value: 'no' },
-                { id: 'yes', label: '是', value: 'yes' },
+                { id: 'no', label: '否', value: '否' },
+                { id: 'yes', label: '是', value: '是' },
               ],
             },
             {
@@ -812,8 +812,8 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'no', label: '否', value: 'no' },
-                { id: 'yes', label: '是', value: 'yes' },
+                { id: 'no', label: '否', value: '否' },
+                { id: 'yes', label: '是', value: '是' },
               ],
             },
           ],
@@ -830,8 +830,8 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'none', label: '无', value: 'none' },
-                { id: 'present', label: '有', value: 'present' },
+                { id: 'none', label: '无', value: '无' },
+                { id: 'present', label: '有', value: '有' },
               ],
             },
             {
@@ -842,9 +842,9 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'opening', label: '开口期', value: 'opening' },
-                { id: 'closing', label: '闭口期', value: 'closing' },
-                { id: 'both', label: '双期', value: 'both' },
+                { id: 'opening', label: '开口期', value: '开口期' },
+                { id: 'closing', label: '闭口期', value: '闭口期' },
+                { id: 'both', label: '双期', value: '双期' },
               ],
             },
             {
@@ -855,8 +855,8 @@ export const sampleSurvey: Survey = {
               allowMultiple: false,
               allowPhotos: false,
               options: [
-                { id: 'no', label: '否', value: 'no' },
-                { id: 'yes', label: '是', value: 'yes' },
+                { id: 'no', label: '否', value: '否' },
+                { id: 'yes', label: '是', value: '是' },
               ],
             },
             {
@@ -867,11 +867,11 @@ export const sampleSurvey: Survey = {
               allowMultiple: true,
               allowPhotos: false,
               options: [
-                { id: 'none', label: '无', value: 'none' },
-                { id: 'opening', label: '张口', value: 'opening' },
-                { id: 'closing', label: '闭口', value: 'closing' },
-                { id: 'lateral', label: '侧向', value: 'lateral' },
-                { id: 'protrusive', label: '前伸', value: 'protrusive' },
+                { id: 'none', label: '无', value: '无' },
+                { id: 'opening', label: '张口', value: '张口' },
+                { id: 'closing', label: '闭口', value: '闭口' },
+                { id: 'lateral', label: '侧向', value: '侧向' },
+                { id: 'protrusive', label: '前伸', value: '前伸' },
               ],
             },
           ],
@@ -892,10 +892,10 @@ export const sampleSurvey: Survey = {
           allowMultiple: false,
           allowPhotos: false,
           options: [
-            { id: 'muscular', label: '疑似肌源性 TMD', value: 'muscular' },
-            { id: 'articular', label: '疑似关节源性 TMD', value: 'articular' },
-            { id: 'mixed', label: '混合型 TMD', value: 'mixed' },
-            { id: 'non-tmd', label: '非 TMD', value: 'non-tmd' },
+            { id: 'muscular', label: '疑似肌源性 TMD', value: '疑似肌源性 TMD' },
+            { id: 'articular', label: '疑似关节源性 TMD', value: '疑似关节源性 TMD' },
+            { id: 'mixed', label: '混合型 TMD', value: '混合型 TMD' },
+            { id: 'non-tmd', label: '非 TMD', value: '非 TMD' },
           ],
         },
       ],
