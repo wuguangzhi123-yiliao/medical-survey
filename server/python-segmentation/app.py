@@ -4,6 +4,9 @@
 - 人脸分割: FaRL (CVPR 2022) 高精度人脸分割
 """
 import os
+import warnings
+warnings.filterwarnings('ignore', category=FutureWarning, module='timm')
+warnings.filterwarnings('ignore', category=UserWarning, module='torchvision')
 
 from flask import (
     Flask,
@@ -38,7 +41,8 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 from bson.objectid import ObjectId
 import numpy as np
-from typing import Dict, Any
+from pathlib import Path
+from typing import Dict, Any, Optional
 from werkzeug.utils import secure_filename
 
 # 可选导入：OpenCV 和 PyTorch（仅用于人脸分割功能）
@@ -620,9 +624,12 @@ OCR_SPACE_API_KEY = os.environ.get('OCR_SPACE_API_KEY', 'K87236226888957')
 OCR_SPACE_LANGUAGE = os.environ.get('OCR_SPACE_LANGUAGE', 'chs')
 
 # ==================== MongoDB 连接（纯 Python 集成） ====================
-# 默认使用本地 MongoDB，如需连接远程 MongoDB，请设置环境变量 MONGODB_URI
-# 例如：export MONGODB_URI=mongodb://192.168.1.27:27017/medical-survey
-MONGODB_URI = os.environ.get('MONGODB_URI', 'mongodb://127.0.0.1:27017/medical-survey')
+# 默认使用本机 MongoDB 端口 27017，如需覆盖请设置环境变量 MONGODB_URI
+# 注意：0.0.0.0 只能作为绑定地址，不能作为客户端连接地址，客户端应使用 127.0.0.1 或实际 IP
+MONGODB_URI = os.environ.get(
+    'MONGODB_URI',
+    'mongodb://127.0.0.1:27017/medical-survey'
+)
 mongo_client = None
 mongo_db = None
 
@@ -660,6 +667,8 @@ def init_mongo():
         mongo_client = None
         mongo_db = None
 
+# 模块导入时初始化 MongoDB，确保在 Gunicorn / WSGI 环境下也已配置好 mongo_db
+init_mongo()
 
 def ocr_space_file(filename: str, overlay: bool = False, language: str | None = None) -> Dict[str, Any]:
     """调用 OCR.space API 识别本地图像文件。"""
@@ -699,66 +708,232 @@ def parse_ocr_text(parsed_text: str, raw_ocr_results: list = None) -> Dict[str, 
     fields: Dict[str, str] = {}
     extras: Dict[str, str] = {}
 
-    name_match = re.search(r'姓名[:]?\s*([^\s\n性别]+)', joined)
-    if name_match:
-        fields['name'] = name_match.group(1).strip()
+    # Track best matches with scores for each field
+    best_matches = {
+        'name': {'value': None, 'score': -1},
+        'gender': {'value': None, 'score': -1},
+        'age': {'value': None, 'score': -1},
+        'caseNumber': {'value': None, 'score': -1},
+        'examRoom': {'value': None, 'score': -1},
+    }
 
-    gender_match = re.search(r'性别[:，,\s]*([男女])', joined)
-    if gender_match:
-        gender_raw = gender_match.group(1).strip()
+    def _clean_name_value(raw: str) -> str:
+        """Keep only Chinese characters and English letters in 姓名字段."""
+        if not raw:
+            return ''
+        # Extract only A-Z / a-z / CJK Unified Ideographs, drop digits and symbols
+        parts = re.findall(r'[A-Za-z\u4e00-\u9fff]+', str(raw))
+        return ''.join(parts)
+
+    def _normalize_digit_like(raw: str) -> str:
+        """Normalize common OCR misrecognitions in digit-like strings.
+
+        - 将 'O', 'o', 'Ｄ' 等视为 '0'
+        - 将 'I', 'l', '丨', '|' 等视为 '1'
+        - 去掉空格和常见分隔符
+        """
+        if not raw:
+            return ''
+        mapping = {
+            'O': '0', 'o': '0', 'Ｄ': '0', '〇': '0',
+            'I': '1', 'l': '1', '丨': '1', '|': '1', 'ｌ': '1',
+        }
+        cleaned_chars = []
+        for ch in str(raw):
+            if ch in mapping:
+                cleaned_chars.append(mapping[ch])
+            elif ch.isdigit() or ch.upper() == 'X':
+                cleaned_chars.append(ch)
+            # skip spaces and obvious non-digit separators
+            elif ch in [' ', '-', '_']:
+                continue
+        return ''.join(cleaned_chars)
+    
+    # Process raw OCR results to find highest-scoring matches
+    print(raw_ocr_results)
+    if raw_ocr_results:
+        for entry in raw_ocr_results:
+            if isinstance(entry, dict):
+                text = entry.get('text', '')
+                score = entry.get('score', 0)
+                if text:
+                    text_str = str(text).strip()
+                    
+                    # Check for name (姓名)
+                    name_match = re.search(r'姓名[:]?\s*([^\s\n性别]+)', text_str)
+                    if name_match and score > best_matches['name']['score']:
+                        raw_name = name_match.group(1).strip()
+                        cleaned_name = _clean_name_value(raw_name)
+                        if cleaned_name:
+                            best_matches['name']['value'] = cleaned_name
+                            best_matches['name']['score'] = score
+                    
+                    # Check for gender (性别)
+                    gender_match = re.search(r'性别[:，,\s]*([男女])', text_str)
+                    if gender_match and score > best_matches['gender']['score']:
+                        best_matches['gender']['value'] = gender_match.group(1).strip()
+                        best_matches['gender']['score'] = score
+                    
+                    # Check for age (年龄)
+                    age_match = re.search(r'年龄[:，,\s]*(\d{1,3})', text_str)
+                    if age_match and score > best_matches['age']['score']:
+                        best_matches['age']['value'] = age_match.group(1).strip()
+                        best_matches['age']['score'] = score
+                    
+                    # Check for case number (门诊号)
+                    case_number_match = re.search(r'(?:门诊号|病人号)[:：]?\s*([0-9A-Za-z-]+)', text_str)
+                    if case_number_match and score > best_matches['caseNumber']['score']:
+                        best_matches['caseNumber']['value'] = case_number_match.group(1).strip()
+                        best_matches['caseNumber']['score'] = score
+                    
+                    # Check for exam room (检查室)
+                    exam_room_match = re.search(r'检查室[:：]?\s*([^\n]+)', text_str)
+                    if exam_room_match and score > best_matches['examRoom']['score']:
+                        best_matches['examRoom']['value'] = exam_room_match.group(1).strip()
+                        best_matches['examRoom']['score'] = score
+    
+    # Use best matches if found, otherwise fallback to joined text
+    if best_matches['name']['value']:
+        fields['name'] = best_matches['name']['value']
+    else:
+        name_match = re.search(r'姓名[:]?\s*([^\s\n性别]+)', joined)
+        if name_match:
+            raw_name = name_match.group(1).strip()
+            cleaned_name = _clean_name_value(raw_name)
+            if cleaned_name:
+                fields['name'] = cleaned_name
+    
+    if best_matches['gender']['value']:
+        gender_raw = best_matches['gender']['value']
         extras['genderRaw'] = gender_raw
         if gender_raw == '男':
             fields['gender'] = 'male'
         elif gender_raw == '女':
             fields['gender'] = 'female'
-
-    age_match = re.search(r'年龄[:，,\s]*(\d{1,3})', joined)
-    if age_match:
-        fields['age'] = age_match.group(1).strip()
-
+    else:
+        gender_match = re.search(r'性别[:，,\s]*([男女])', joined)
+        if gender_match:
+            gender_raw = gender_match.group(1).strip()
+            extras['genderRaw'] = gender_raw
+            if gender_raw == '男':
+                fields['gender'] = 'male'
+            elif gender_raw == '女':
+                fields['gender'] = 'female'
+    
+    if best_matches['age']['value']:
+        fields['age'] = best_matches['age']['value']
+    else:
+        age_match = re.search(r'年龄[:，,\s]*(\d{1,3})', joined)
+        if age_match:
+            fields['age'] = age_match.group(1).strip()
+    
+    if best_matches['caseNumber']['value']:
+        # 归一化为身份证样式（18 或 15 位，末位可为 X）
+        raw_cn = best_matches['caseNumber']['value']
+        norm_cn = _normalize_digit_like(raw_cn)
+        if len(norm_cn) in (15, 18):
+            extras['caseNumber'] = norm_cn
+        else:
+            extras['caseNumber'] = raw_cn
+    else:
+        case_number_match = re.search(r'(?:门诊号|病人号|身份证号)[:：]?\s*([0-9A-Za-zOolI丨\-]+)', joined)
+        if case_number_match:
+            raw_cn = case_number_match.group(1).strip()
+            norm_cn = _normalize_digit_like(raw_cn)
+            if len(norm_cn) in (15, 18):
+                extras['caseNumber'] = norm_cn
+            else:
+                extras['caseNumber'] = raw_cn
+    
+    if best_matches['examRoom']['value']:
+        extras['examRoom'] = best_matches['examRoom']['value']
+    else:
+        exam_room_match = re.search(r'检查室[:：]?\s*([^\n]+)', joined)
+        if exam_room_match:
+            extras['examRoom'] = exam_room_match.group(1).strip()
+    
     hospital_line = next((line for line in lines if '医院' in line), None)
     if hospital_line:
         fields['hospitalName'] = hospital_line.strip()
 
-    case_number_match = re.search(r'(?:门诊号|病人号)[:：]?\s*([0-9A-Za-z-]+)', joined)
-    if case_number_match:
-        extras['caseNumber'] = case_number_match.group(1).strip()
-
-    exam_room_match = re.search(r'检查室[:：]?\s*([^\n]+)', joined)
-    if exam_room_match:
-        extras['examRoom'] = exam_room_match.group(1).strip()
-
-    # Find all exam categories (检查类别)
-    exam_category_candidates = []
+    # Find all exam categories (检查类别) with scores
+    exam_category_candidates = []  # legacy, not used for ordering anymore
+    exam_category_scores = {}
+    exam_category_positions = {}
     
-    # Find all labeled exam categories
-    exam_category_matches = re.findall(r'检[查審]类别[:：]?\s*([^\n]+)', joined)
-    for match in exam_category_matches:
-        category = match.strip()
-        if category and category not in exam_category_candidates:
-            exam_category_candidates.append(category)
+    # Define valid complete exam category names (whitelist approach)
+    valid_exam_categories = [
+        '无痛胃镜', '无痛肠镜', '无痛结肠镜', '无痛胃肠镜',
+        '普通胃镜', '普通肠镜', '普通结肠镜', '普通胃肠镜',
+        '胃镜', '肠镜', '结肠镜', '胃肠镜', '内镜', '消化内镜',
+        '超声检查', 'CT检查', 'MRI检查', 'X光检查',
+        '活检', '病理检查', '内窥镜检查'
+    ]
     
-    # Also check raw OCR results for exam categories
+    def is_valid_exam_category(category_text: str, score: float) -> bool:
+        """Validate if detected exam category is legitimate"""
+        if not category_text or len(category_text) < 2:
+            return False
+        # Require minimum confidence score of 0.4 for better accuracy
+        if score < 0.4:
+            return False
+        # Check if the text matches or contains a valid complete exam category
+        category_lower = category_text.strip()
+        for valid_cat in valid_exam_categories:
+            if valid_cat in category_lower:
+                return True
+        return False
+    
+    # Check raw OCR results for exam categories with scores (preserve detection order)
     if raw_ocr_results:
-        for entry in raw_ocr_results:
+        for idx, entry in enumerate(raw_ocr_results):
             if isinstance(entry, dict):
                 text = entry.get('text', '')
+                score = entry.get('score', 0)
                 if text:
                     text_str = str(text).strip()
-                    # Check if this text contains "检查类别" or "检查类别" (traditional)
-                    if '检查类别' in text_str or '检查类别' in text_str:
-                        category_match = re.search(r'检[查審]类别[:：]?\s*([^\n]+)', text_str)
+                    # Check if this text contains something like "检查类别"，
+                    # 兼容常见的 OCR 误识别（例如："检查查别"）。
+                    if '检查' in text_str and ('类别' in text_str or '查别' in text_str):
+                        # 更宽松的匹配："检(查|審)[类查][别部]? : 内容"
+                        category_match = re.search(r'检[查審][类查][别部]?[:：]?\s*([^\n]+)', text_str)
                         if category_match:
                             category = category_match.group(1).strip()
-                            if category and category not in exam_category_candidates:
-                                exam_category_candidates.append(category)
+                            # Validate the category before accepting
+                            if category and is_valid_exam_category(category, score):
+                                # Record earliest OCR index for each category
+                                if category not in exam_category_positions:
+                                    exam_category_positions[category] = idx
+                                    exam_category_scores[category] = score
+                                else:
+                                    # Update score if higher, keep earliest position
+                                    if score > exam_category_scores.get(category, 0):
+                                        exam_category_scores[category] = score
     
-    # Store all unique exam categories as an array
-    if len(exam_category_candidates) > 0:
+    # Fallback: Find exam categories from joined text if none found with scores
+    # Only use fallback if no valid categories were found with scores
+    if not exam_category_positions:
+        exam_category_matches = re.findall(r'检[查審]类别[:：]?\s*([^\n]+)', joined)
+        for match in exam_category_matches:
+            category = match.strip()
+            # Also validate fallback categories
+            if category and is_valid_exam_category(category, 0.5):  # Use default score for fallback
+                if category not in exam_category_positions:
+                    # Use a large index so OCR-detected categories (if any) stay ahead
+                    exam_category_positions[category] = len(lines)
+                    exam_category_scores[category] = 0.5
+
+    # Derive detection-order categories from positions (smallest index first)
+    detection_order_categories = []
+    if exam_category_positions:
+        detection_order_categories = [cat for cat, _ in sorted(exam_category_positions.items(), key=lambda item: item[1])]
+
+    # Store all unique exam categories as an array in detection order
+    if len(detection_order_categories) > 0:
         # Keep original detection order so that index 1 ↔ 条码1，index 2 ↔ 条码2
-        extras['checkCategories'] = exam_category_candidates
+        extras['checkCategories'] = detection_order_categories
         # Also keep single value for backward compatibility
-        extras['checkCategory'] = exam_category_candidates[0]
+        extras['checkCategory'] = detection_order_categories[0]
 
     report_time_match = re.search(r'报到时间[:：]?\s*([^\n]+)', joined)
     if report_time_match:
@@ -767,59 +942,67 @@ def parse_ocr_text(parsed_text: str, raw_ocr_results: list = None) -> Dict[str, 
     # 排队号不再识别，保持为空
 
     # Find all potential barcode IDs
+    # 规则：条码号始终为 11 位数字，且以年份开头（例如 2024、2025、2026），
+    # 这里先允许 OCR 把 0/1 识别错（O/I/l 等），再用 _normalize_digit_like 纠正。
     barcode_candidates = []
-    
-    # First, look for labeled barcodes
-    labeled_barcodes = re.findall(r'(?:条码|编号|ID)[:：]?\s*(\d{8,})', joined)
+    # 先宽松匹配，后面再用 _normalize_digit_like 收紧长度与内容
+    barcode_pattern = r'(202[0-9][0-9OolI丨]{7})'
+    # Keep (ocr_index, barcode_value) pairs to support sequential pairing with 检查类别
+    barcode_entries = []
+
+    # First, look for labeled barcodes like "条码: 20251234567"
+    labeled_barcodes = re.findall(r'(?:条码|编号|ID)[:：]?\s*' + barcode_pattern, joined)
     for bc in labeled_barcodes:
-        bc_clean = bc.strip()
-        if bc_clean and bc_clean not in barcode_candidates:
-            barcode_candidates.append(bc_clean)
-    
-    # Then look for standalone numeric strings (8-15 digits) that look like barcode IDs
-    # Use a more flexible pattern that doesn't require word boundaries
-    standalone_barcodes = re.findall(r'(\d{8,15})', joined)
+        bc_norm = _normalize_digit_like(bc)
+        if len(bc_norm) == 11 and bc_norm.isdigit() and bc_norm not in barcode_candidates:
+            barcode_candidates.append(bc_norm)
+
+    # Then look for standalone 11-digit numeric strings that look like barcode IDs
+    standalone_barcodes = re.findall(barcode_pattern, joined)
     for candidate in standalone_barcodes:
-        candidate = candidate.strip()
-        # Skip if already captured as case number or queue number
-        if candidate == extras.get('caseNumber') or candidate == extras.get('queueNumber'):
+        norm = _normalize_digit_like(candidate)
+        if len(norm) != 11 or not norm.isdigit():
             continue
-        # Prefer numbers that look like date-based IDs (starting with 20XX for years)
-        if len(candidate) >= 8 and candidate.startswith('20'):
-            if candidate not in barcode_candidates:
-                barcode_candidates.append(candidate)
-    
-    # Also check individual lines for numeric-only strings that might be barcodes
+        # Skip if already captured as case number or queue number
+        if norm == extras.get('caseNumber') or norm == extras.get('queueNumber'):
+            continue
+        if norm not in barcode_candidates:
+            barcode_candidates.append(norm)
+
+    # Also check individual lines for pure 11-digit numeric strings
     for line in lines:
         line_stripped = line.strip()
-        # If a line is purely numeric and 8-15 digits, it's likely a barcode
-        if line_stripped and re.match(r'^\d{8,15}$', line_stripped):
-            if line_stripped.startswith('20') and line_stripped not in barcode_candidates:
-                # Make sure it's not already captured
-                if line_stripped != extras.get('caseNumber') and line_stripped != extras.get('queueNumber'):
-                    barcode_candidates.append(line_stripped)
-    
+        norm_line = _normalize_digit_like(line_stripped)
+        if norm_line and re.match(r'^202[0-9]\d{7}$', norm_line):
+            if norm_line not in barcode_candidates:
+                if norm_line != extras.get('caseNumber') and norm_line != extras.get('queueNumber'):
+                    barcode_candidates.append(norm_line)
+
     # Also check raw OCR results directly - each OCR entry might contain a separate barcode
     if raw_ocr_results:
-        for entry in raw_ocr_results:
+        for idx, entry in enumerate(raw_ocr_results):
             if isinstance(entry, dict):
                 text = entry.get('text', '')
                 if text:
                     text_str = str(text).strip()
-                    # Check if this text is a pure numeric barcode
-                    if re.match(r'^\d{8,15}$', text_str) and text_str.startswith('20'):
-                        if text_str not in barcode_candidates:
-                            # Make sure it's not already captured
-                            if text_str != extras.get('caseNumber') and text_str != extras.get('queueNumber'):
-                                barcode_candidates.append(text_str)
-                    # Also extract any numeric sequences from this text
-                    numeric_matches = re.findall(r'(\d{8,15})', text_str)
+                    norm_text = _normalize_digit_like(text_str)
+                    # Check if this text is a pure 11-digit barcode
+                    if re.match(r'^202[0-9]\d{7}$', norm_text):
+                        if norm_text not in barcode_candidates:
+                            if norm_text != extras.get('caseNumber') and norm_text != extras.get('queueNumber'):
+                                barcode_candidates.append(norm_text)
+                        # Record this barcode occurrence with its OCR index
+                        barcode_entries.append((idx, norm_text))
+                    # Also extract any 11-digit sequences from this text
+                    numeric_matches = re.findall(barcode_pattern, text_str)
                     for match in numeric_matches:
-                        match = match.strip()
-                        if match.startswith('20') and len(match) >= 8:
-                            if match not in barcode_candidates:
-                                if match != extras.get('caseNumber') and match != extras.get('queueNumber'):
-                                    barcode_candidates.append(match)
+                        bc_val_raw = match.strip()
+                        bc_val = _normalize_digit_like(bc_val_raw)
+                        if bc_val and len(bc_val) == 11 and bc_val.isdigit():
+                            barcode_entries.append((idx, bc_val))
+                            if bc_val not in barcode_candidates:
+                                if bc_val != extras.get('caseNumber') and bc_val != extras.get('queueNumber'):
+                                    barcode_candidates.append(bc_val)
     
     # Remove duplicates and filter similar ones
     unique_barcodes = []
@@ -833,14 +1016,53 @@ def parse_ocr_text(parsed_text: str, raw_ocr_results: list = None) -> Dict[str, 
                 break
         if not is_similar:
             unique_barcodes.append(bc)
-    
+
+    # Reorder barcodes so that for each 检查类别 we pick
+    # the first barcode that appears AFTER it in raw_ocr_results.
+    reordered_barcodes = list(unique_barcodes)
+    try:
+        categories_for_pairing = extras.get('checkCategories') or []
+        if categories_for_pairing and barcode_entries:
+            used_barcodes = set()
+            paired = []
+
+            # For each exam category (in detection order), pick first later barcode
+            for cat in categories_for_pairing:
+                cat_idx = exam_category_positions.get(cat)
+                if cat_idx is None:
+                    continue
+                best_bc = None
+                best_entry_idx = None
+                for entry_idx, bc_val in barcode_entries:
+                    if entry_idx <= cat_idx:
+                        continue
+                    if bc_val in used_barcodes:
+                        continue
+                    if best_entry_idx is None or entry_idx < best_entry_idx:
+                        best_entry_idx = entry_idx
+                        best_bc = bc_val
+                if best_bc:
+                    used_barcodes.add(best_bc)
+                    paired.append(best_bc)
+
+            # Append remaining barcodes that were not paired yet, keep their original order
+            for bc in unique_barcodes:
+                if bc not in used_barcodes and bc not in paired:
+                    paired.append(bc)
+
+            if paired:
+                reordered_barcodes = paired
+    except Exception:
+        # Fallback: keep original order if anything goes wrong
+        reordered_barcodes = list(unique_barcodes)
+
     # Log detected barcodes for debugging
-    if len(unique_barcodes) > 0:
-        logger.info(f'🔍 Detected {len(unique_barcodes)} barcode(s): {unique_barcodes}')
-    
-    # Store all unique barcodes as an array
-    if len(unique_barcodes) > 0:
-        extras['barcodeIds'] = unique_barcodes
+    if len(reordered_barcodes) > 0:
+        logger.info(f'🔍 Detected {len(reordered_barcodes)} barcode(s): {reordered_barcodes}')
+
+    # Store all unique barcodes (after reordering) as an array
+    if len(reordered_barcodes) > 0:
+        extras['barcodeIds'] = reordered_barcodes
 
     return {
         'fields': fields,
@@ -965,6 +1187,11 @@ YOLO_CONF_THRESHOLD = 0.15  # 置信度阈值
 YOLO_IOU_THRESHOLD = 0.45  # IoU 阈值，用于 NMS
 YOLO_IMG_SIZE = 1280  # 推理图像尺寸，越大精度越高但速度越慢
 
+# ODmodel 标签分割模型（server/ODmodel）
+ODMODEL_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'ODmodel'))
+_od_yolo_model = None
+_od_yolo_lock = threading.Lock()
+
 
 def get_cnocr_model() -> CnOcr:
     global _cnocr_model
@@ -1050,7 +1277,7 @@ def preprocess_image_for_detection(img):
     enhanced = cv2.cvtColor(lab_enhanced, cv2.COLOR_LAB2BGR)
     
     # 轻微去噪（保持边缘）
-    denoised = cv2.bilateralFilter(enhanced, 5, 50, 50)
+    denoised = cv2.bilaterlFilter(enhanced, 5, 50, 50)
     
     return denoised
 
@@ -1258,6 +1485,108 @@ def detect_and_crop_labels(image_path: str) -> list:
         logger.error(traceback.format_exc())
         return []
 
+
+def _od_latest_best_pt(project_root: Path) -> Optional[Path]:
+    """查找 ODmodel 目录下最新的 best.pt 权重文件。"""
+    try:
+        manual = project_root / "weights" / "best.pt"
+        if manual.exists():
+            return manual
+        runs_segment = project_root / "runs" / "segment"
+        cands = list(runs_segment.glob("**/weights/best.pt"))
+        if not cands:
+            return None
+        return max(cands, key=lambda p: p.stat().st_mtime)
+    except Exception:
+        return None
+
+
+def get_od_yolo_model():
+    """获取 ODmodel YOLO 标签分割模型（懒加载，基于 server/ODmodel）。"""
+    global _od_yolo_model
+    if _od_yolo_model is None:
+        with _od_yolo_lock:
+            if _od_yolo_model is None:
+                if not TORCH_AVAILABLE:
+                    logger.warning("⚠️ PyTorch 未安装，ODmodel 标签分割功能不可用")
+                    return None
+                if not CV2_AVAILABLE:
+                    logger.warning("⚠️ OpenCV 未安装，ODmodel 标签分割功能不可用")
+                    return None
+                try:
+                    from ultralytics import YOLO
+                    root = Path(ODMODEL_DIR)
+                    weights = _od_latest_best_pt(root)
+                    if weights is None or not weights.exists():
+                        logger.warning(f"⚠️ 未找到 ODmodel 权重文件: {root}")
+                        return None
+                    _od_yolo_model = YOLO(str(weights))
+                    logger.info(f"✅ ODmodel YOLO 模型加载成功: {weights}")
+                except Exception as e:
+                    logger.error(f"❌ ODmodel YOLO 模型加载失败: {e}")
+                    return None
+    return _od_yolo_model
+
+
+def _od_crop_with_padding(bgr, polygon, pad: int = 20):
+    poly = np.array(polygon, dtype=np.int32)
+    h, w = bgr.shape[:2]
+    x, y, ww, hh = cv2.boundingRect(poly)
+    x1 = max(0, x - pad)
+    y1 = max(0, y - pad)
+    x2 = min(w, x + ww + pad)
+    y2 = min(h, y + hh + pad)
+    return bgr[y1:y2, x1:x2].copy()
+
+
+def run_od_label_segmentation(image_path: str):
+    """使用 ODmodel 对整张图进行标签分割，返回用于 OCR 的图像 (ndarray)。
+
+    - 如果检测到多个标签区域，则按宽度对齐后纵向拼接。
+    - 如果未检测到任何区域，则返回原始图像。
+    - 如果模型或权重不可用，则返回 None（调用方需回退到原图）。
+    """
+    if not CV2_AVAILABLE:
+        return None
+
+    od_model = get_od_yolo_model()
+    if od_model is None:
+        return None
+
+    try:
+        img = cv2.imread(image_path, cv2.IMREAD_COLOR)
+        if img is None:
+            logger.warning(f"⚠️ ODmodel 无法读取图像: {image_path}")
+            return None
+
+        res = od_model.predict(source=image_path, conf=0.15, verbose=False)[0]
+        crops = []
+        if res.masks is not None and res.masks.xy is not None:
+            for seg in res.masks.xy:
+                poly = np.array(seg, dtype=np.int32)
+                crop = _od_crop_with_padding(img, poly, pad=20)
+                if crop is not None and crop.size > 0:
+                    crops.append(crop)
+
+        if crops:
+            max_w = max(c.shape[1] for c in crops)
+            resized = []
+            for c in crops:
+                if c.shape[1] != max_w:
+                    scale = max_w / float(c.shape[1])
+                    new_h = int(round(c.shape[0] * scale))
+                    c = cv2.resize(c, (max_w, new_h), interpolation=cv2.INTER_CUBIC)
+                resized.append(c)
+            concat_img = np.vstack(resized)
+            logger.info(f"✅ ODmodel 生成 {len(crops)} 个裁剪区域并拼接用于 OCR")
+            return concat_img
+        else:
+            logger.info("ℹ️ ODmodel 未检测到标签区域，直接使用原始图像进行 OCR")
+            return img
+    except Exception as e:
+        logger.error(f"❌ ODmodel 标签分割失败: {e}")
+        return None
+
 @app.route('/uploads/<path:filename>', methods=['GET'])
 def serve_uploads(filename: str):
     return send_from_directory(UPLOADS_DIR, filename)
@@ -1463,7 +1792,18 @@ def api_surveys_submit():
                 {'_id': {'$in': linked_object_ids}},
                 {'$set': {'surveySubmissionId': submission_id, 'linkedAt': datetime.utcnow()}}
             )
-
+        print(jsonify({
+            'success': True,
+            'submissionId': submission_id,
+            'surveyNumber': survey_number,
+            'message': '问卷提交成功',
+            'data': {
+                'submissionId': submission_id,
+                'surveyNumber': survey_number,
+                'photoCount': len(processed_photos),
+                'submittedAt': survey_doc['createdAt'].isoformat()
+            }
+        }))
         return jsonify({
             'success': True,
             'submissionId': submission_id,
@@ -1736,97 +2076,60 @@ def api_ocr_upload():
         os.makedirs(OCR_UPLOAD_DIR, exist_ok=True)
         image.save(file_path)
 
+        # 使用 ODmodel 标签分割模型对图像进行预处理
+        inference_path = file_path
+        seg_path = os.path.join(OCR_UPLOAD_DIR, f"odseg_{safe_name}")
+        
+        od_img = run_od_label_segmentation(file_path)
+        if od_img is not None:
+            # 保存分割/拼接后的图像到临时文件，用于 OCR
+            try:
+                cv2.imwrite(seg_path, od_img)
+                inference_path = seg_path
+                logger.info(f"使用 ODmodel 预处理后的图像进行 OCR: {seg_path}")
+            except Exception as e:
+                logger.warning(f"保存 ODmodel 预处理图像失败，回退到原始图像: {e}")
+                seg_path = None
+
         ocr_model = get_cnocr_model()
-        
-        # 步骤1: 尝试使用 YOLOv8 检测并裁剪标签区域
-        cropped_labels = detect_and_crop_labels(file_path)
-        use_yolo_preprocess = len(cropped_labels) > 0
-        
-        if use_yolo_preprocess:
-            # 对每个裁剪后的标签区域进行 OCR 识别
-            logger.info(f"使用 YOLOv8 预处理，检测到 {len(cropped_labels)} 个标签区域")
-            all_ocr_results = []
-            all_text_lines = []
-            
-            for idx, cropped_img in enumerate(cropped_labels):
-                try:
-                    # 将裁剪后的图像保存为临时文件
-                    temp_crop_path = os.path.join(OCR_UPLOAD_DIR, f"crop_{idx}_{safe_name}")
-                    cv2.imwrite(temp_crop_path, cropped_img)
-                    
-                    # 对裁剪后的区域进行 OCR
-                    crop_ocr_raw = ocr_model.ocr(temp_crop_path)
-                    
-                    # 转换结果格式
-                    for item in crop_ocr_raw:
-                        if isinstance(item, dict):
-                            converted = {}
-                            for key, value in item.items():
-                                if hasattr(value, 'tolist'):
-                                    converted[key] = value.tolist()
-                                elif hasattr(value, 'item'):
-                                    converted[key] = value.item()
-                                else:
-                                    converted[key] = value
-                            all_ocr_results.append(converted)
-                        else:
-                            all_ocr_results.append(item)
-                    
-                    # 提取文本
-                    for entry in crop_ocr_raw:
-                        text = entry.get('text') if isinstance(entry, dict) else None
-                        if text:
-                            all_text_lines.append(str(text))
-                    
-                    # 清理临时文件
-                    try:
-                        os.remove(temp_crop_path)
-                    except Exception:
-                        pass
-                except Exception as e:
-                    logger.warning(f"处理第 {idx} 个裁剪区域时出错: {e}")
-                    continue
-            
-            serializable_results = all_ocr_results
-            raw_text = '\n'.join(all_text_lines)
-            
-            if not raw_text.strip():
-                # 如果裁剪后的区域 OCR 结果为空，回退到原图
-                logger.warning("裁剪区域 OCR 结果为空，回退到原图识别")
-                use_yolo_preprocess = False
-        
-        if not use_yolo_preprocess:
-            # 回退：使用原图进行 OCR 识别
-            logger.info("使用原图进行 OCR 识别（未检测到标签区域或检测失败）")
-            ocr_raw = ocr_model.ocr(file_path)
 
-            serializable_results = []
-            for item in ocr_raw:
-                if isinstance(item, dict):
-                    converted = {}
-                    for key, value in item.items():
-                        if hasattr(value, 'tolist'):
-                            converted[key] = value.tolist()
-                        elif hasattr(value, 'item'):
-                            converted[key] = value.item()
-                        else:
-                            converted[key] = value
-                    serializable_results.append(converted)
-                else:
-                    serializable_results.append(item)
+        ocr_raw = ocr_model.ocr(inference_path)
 
-            text_lines = []
-            for entry in serializable_results:
-                text = entry.get('text') if isinstance(entry, dict) else None
-                if text:
-                    text_lines.append(str(text))
-            raw_text = '\n'.join(text_lines)
+        serializable_results = []
+        for item in ocr_raw:
+            if isinstance(item, dict):
+                converted = {}
+                for key, value in item.items():
+                    if hasattr(value, 'tolist'):
+                        converted[key] = value.tolist()
+                    elif hasattr(value, 'item'):
+                        converted[key] = value.item()
+                    else:
+                        converted[key] = value
+                serializable_results.append(converted)
+            else:
+                serializable_results.append(item)
 
-        # Pass raw OCR results to help with barcode detection
+        text_lines = []
+        for entry in serializable_results:
+            text = entry.get('text') if isinstance(entry, dict) else None
+            if text:
+                text_lines.append(str(text))
+        raw_text = '\n'.join(text_lines)
+
         structured = parse_ocr_text(raw_text, serializable_results)
 
         file_size = os.path.getsize(file_path)
         image_url = f"/uploads/ocr/{safe_name}"
+
+        # If ODmodel produced a segmented image, also record its URL
+        segmented_url = None
+        if seg_path:
+            try:
+                seg_filename = os.path.basename(seg_path)
+                segmented_url = f"/uploads/ocr/{seg_filename}"
+            except Exception:
+                segmented_url = None
 
         # Generate a readable OCR file ID
         ocr_file_id_readable = f"OCR_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid4().hex[:8].upper()}"
@@ -1839,6 +2142,9 @@ def api_ocr_upload():
             'size': file_size,
             'url': image_url,
             'path': file_path,
+            # Segmented (ODmodel) image information, if available
+            'segmentedPath': seg_path,
+            'segmentedUrl': segmented_url,
             'results': serializable_results,
             'rawText': raw_text,
             'fields': structured.get('fields', {}),
@@ -1868,6 +2174,8 @@ def api_ocr_upload():
                 'size': file_size
             }
         }
+
+        # 清理临时的 OD 分割图像
 
         return jsonify({'success': True, 'data': response_data})
     except Exception as e:
@@ -3083,25 +3391,22 @@ if __name__ == '__main__':
     else:
         logger.warning('⚠️ FARL 库不可用，人脸分割功能禁用')
     
-    # 初始化 MongoDB
-    init_mongo()
-
     # 如仅需纯 Python，可注释下一行以禁用 Node 子进程
     node_proc = None  # start_node_backend()
     
     logger.info('='*60)
     logger.info('✅ 服务启动完成')
-    logger.info('📍 端口: 5001')
-    logger.info('🔗 健康检查: http://192.168.1.27:5001/health')
-    logger.info('🔗 舌头分割: POST http://192.168.1.27:5001/segment/tongue')
-    logger.info('🔗 人脸分割: POST http://192.168.1.27:5001/segment/face')
-    logger.info('🔗 API 代理: http://192.168.1.27:5001/api/* → Node 5000')
+    logger.info('📍 端口: 8580')
+    logger.info('🔗 健康检查: http://192.168.1.27:8580/health')
+    logger.info('🔗 舌头分割: POST http://192.168.1.27:8580/segment/tongue')
+    logger.info('🔗 人脸分割: POST http://192.168.1.27:8580/segment/face')
+    logger.info('🔗 API 代理: http://192.168.1.27:8580/api/* → Node 5000')
     logger.info('='*60)
     
     # 启动服务
     app.run(
         host='0.0.0.0',
-        port=5001,
+        port=8580,
         debug=False,
         threaded=True
     )

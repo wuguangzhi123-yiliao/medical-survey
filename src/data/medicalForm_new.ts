@@ -90,6 +90,7 @@ export const medicalForm: Survey = {
             { id: 'diarrhea', label: '腹泻', value: 'diarrhea' },
             { id: 'chest-pain', label: '胸痛', value: 'chest-pain' },
             { id: 'shortness-of-breath', label: '呼吸困难', value: 'shortness-of-breath' },
+            { id: 'pain-related-discomfort', label: '目前疼痛是否与日常不适', value: 'pain-related-discomfort' },
             { id: 'other', label: '其他', value: 'other' },
           ],
         },

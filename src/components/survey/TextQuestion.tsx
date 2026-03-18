@@ -20,6 +20,19 @@ const TextQuestion: React.FC<TextQuestionProps> = ({
   photos,
   onPhotosChange,
 }) => {
+  if (question.displayOnly) {
+    return (
+      <QuestionWrapper
+        question={question}
+        error={undefined}
+        photos={[]}
+        onPhotosChange={undefined}
+      >
+        <div className="text-lg font-bold text-gray-800">{question.title}</div>
+      </QuestionWrapper>
+    )
+  }
+
   const inputProps = {
     ...register(question.id, {
       required: question.required ? `${question.title}为必填项，请填写` : false,

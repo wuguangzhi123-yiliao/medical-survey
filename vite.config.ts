@@ -11,6 +11,13 @@ export default defineConfig({
     hmr: {
       host: 'localhost',
     },
+    // 代理配置 - 解决 CORS 问题
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8580',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: 'dist',

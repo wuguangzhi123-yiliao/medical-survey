@@ -1,8 +1,8 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.medical.survey',
-  appName: '医疗问卷调查',
+  appId: 'com.medical.halinsurvey',
+  appName: '医疗问卷调查 2',
   webDir: 'dist',
   server: {
     androidScheme: 'http',

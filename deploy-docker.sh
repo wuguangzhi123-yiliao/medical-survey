@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==================== Docker 部署脚本 ====================
-# 用途：一键部署医疗问卷调查系统到 Docker
+# 用途：一�?部署医疗�?卷调查系统到 Docker
 # 使用方法：bash deploy-docker.sh [start|stop|restart|logs|status]
 
 set -e
@@ -14,7 +14,7 @@ NC='\033[0m' # No Color
 # 项目名称
 PROJECT_NAME="medical-survey"
 
-# 打印带颜色的消息
+# 打印带�?�色的消�?
 print_info() {
     echo -e "${GREEN}[INFO]${NC} $1"
 }
@@ -27,67 +27,67 @@ print_warning() {
     echo -e "${YELLOW}[WARNING]${NC} $1"
 }
 
-# 检查 Docker 是否安装
+# 检�? Docker �?否安�?
 check_docker() {
     if ! command -v docker &> /dev/null; then
-        print_error "Docker 未安装，请先安装 Docker"
+        print_error "Docker �?安�?�，请先安�?? Docker"
         exit 1
     fi
     
     if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
-        print_error "Docker Compose 未安装，请先安装 Docker Compose"
+        print_error "Docker Compose �?安�?�，请先安�?? Docker Compose"
         exit 1
     fi
     
-    print_info "Docker 环境检查通过"
+    print_info "Docker �?境�?�查通过"
 }
 
-# 创建必要的目录
+# 创建必�?�的�?�?
 setup_directories() {
-    print_info "创建必要的目录..."
+    print_info "创建必�?�的�?�?..."
     
     mkdir -p server/uploads
     mkdir -p server/python-segmentation/models
     
-    # 设置权限（Linux/Mac）
+    # 设置权限（Linux/Mac�?
     if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "win32" ]]; then
         chmod -R 755 server/uploads
         chmod -R 755 server/python-segmentation/models
     fi
     
-    print_info "目录创建完成"
+    print_info "�?录创建完�?"
 }
 
-# 检查模型文件
+# 检查模型文�?
 check_models() {
     MODEL_FILE="server/python-segmentation/models/face_parsing.farl.celebm.main_ema_181500_jit.pt"
     
     if [ ! -f "$MODEL_FILE" ]; then
-        print_warning "FARL 模型文件未找到: $MODEL_FILE"
-        print_warning "系统将在首次启动时自动下载模型文件（约 300MB）"
-        print_warning "如果您已有模型文件，请将其放置在上述路径"
+        print_warning "FARL 模型文件�?找到: $MODEL_FILE"
+        print_warning "系统将在首�?�启动时�?动下载模型文件（�? 300MB�?"
+        print_warning "如果您已有模型文件，请将其放�?在上述路�?"
     else
-        print_info "FARL 模型文件已存在"
+        print_info "FARL 模型文件已存�?"
     fi
 }
 
-# 启动服务
+# �?动服�?
 start_services() {
-    print_info "正在启动服务..."
+    print_info "正在�?动服�?..."
     
-    # 使用 docker compose 或 docker-compose
+    # 使用 docker compose �? docker-compose
     if docker compose version &> /dev/null; then
         docker compose up -d
     else
         docker-compose up -d
     fi
     
-    print_info "服务启动完成"
+    print_info "服务�?动完�?"
     print_info "等待服务就绪..."
     
     sleep 10
     
-    # 检查服务状态
+    # 检查服务状�?
     if docker compose version &> /dev/null; then
         docker compose ps
     else
@@ -96,21 +96,21 @@ start_services() {
     
     echo ""
     print_info "===================================="
-    print_info "服务访问地址："
-    print_info "  - 后端 API: http://182.45.244.122:4107"
-    print_info "  - 健康检查: http://182.45.244.122:4107/health"
-    print_info "  - API 文档: http://182.45.244.122:4107/api/health"
-    print_info "  - 管理后台: http://182.45.244.122:4107/admin"
+    print_info "服务访问地址�?"
+    print_info "  - 后�?? API: http://182.45.244.12285807"
+    print_info "  - 健康检�?: http://182.45.244.122:8580/health"
+    print_info "  - API 文档: http://182.45.244.122:8580/api/health"
+    print_info "  - 管理后台: http://182.45.244.122:8580/admin"
     print_info ""
-    print_info "默认管理员账号："
-    print_info "  - 用户名: admin"
+    print_info "默�?��?�理员账号："
+    print_info "  - 用户�?: admin"
     print_info "  - 密码: admin123"
     print_info "===================================="
 }
 
-# 停止服务
+# 停�?�服�?
 stop_services() {
-    print_info "正在停止服务..."
+    print_info "正在停�?�服�?..."
     
     if docker compose version &> /dev/null; then
         docker compose down
@@ -118,7 +118,7 @@ stop_services() {
         docker-compose down
     fi
     
-    print_info "服务已停止"
+    print_info "服务已停�?"
 }
 
 # 重启服务
@@ -141,7 +141,7 @@ view_logs() {
     fi
 }
 
-# 查看服务状态
+# 查看服务状�?
 check_status() {
     print_info "服务状态："
     
@@ -154,21 +154,21 @@ check_status() {
     echo ""
     print_info "服务健康检查："
     
-    # 检查后端服务
-    if curl -s http://localhost:4107/health > /dev/null 2>&1; then
-        print_info "✅ 后端服务运行正常"
+    # 检查后�?服务
+    if curl -s http://localhost:8580/health > /dev/null 2>&1; then
+        print_info "�? 后�??服务运�?��?�常"
     else
-        print_warning "⚠️  后端服务可能未就绪"
+        print_warning "⚠️  后�??服务�?能未就绪"
     fi
 }
 
 # 清理数据
 clean_data() {
-    print_warning "此操作将删除所有 Docker 容器、卷和数据！"
-    read -p "确认继续？(yes/no): " confirm
+    print_warning "此操作将删除所�? Docker 容器、卷和数�?�?"
+    read -p "�?认继�?�?(yes/no): " confirm
     
     if [ "$confirm" != "yes" ]; then
-        print_info "操作已取消"
+        print_info "操作已取�?"
         exit 0
     fi
     
@@ -183,7 +183,7 @@ clean_data() {
     print_info "清理完成"
 }
 
-# 主函数
+# 主函�?
 main() {
     check_docker
     
@@ -211,12 +211,12 @@ main() {
         *)
             echo "用法: $0 {start|stop|restart|logs|status|clean}"
             echo ""
-            echo "命令说明："
-            echo "  start   - 启动服务"
-            echo "  stop    - 停止服务"
+            echo "命令说明�?"
+            echo "  start   - �?动服�?"
+            echo "  stop    - 停�?�服�?"
             echo "  restart - 重启服务"
             echo "  logs    - 查看日志"
-            echo "  status  - 查看状态"
+            echo "  status  - 查看状�?"
             echo "  clean   - 清理数据（危险操作）"
             exit 1
             ;;

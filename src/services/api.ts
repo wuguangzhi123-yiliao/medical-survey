@@ -106,6 +106,26 @@ export interface OcrParseResult {
   };
 }
 
+// 超时请求包装器
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeout = 30000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 // HTTP请求工具函数
 async function apiRequest<T>(
   endpoint: string,
@@ -126,7 +146,7 @@ async function apiRequest<T>(
   };
 
   try {
-    const response = await fetch(url, defaultOptions);
+    const response = await fetchWithTimeout(url, defaultOptions);
     
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
@@ -136,6 +156,9 @@ async function apiRequest<T>(
     const data = await response.json();
     return data;
   } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('请求超时，请检查网络连接后重试');
+    }
     console.error('API请求失败:', {
       endpoint,
       url,

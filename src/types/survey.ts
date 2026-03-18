@@ -30,6 +30,7 @@ export interface TextQuestion extends BaseQuestion {
   multiline?: boolean;
   maxPhotos?: number;
   instructions?: string;
+  displayOnly?: boolean;
 }
 
 export interface MultipleChoiceQuestion extends BaseQuestion {
@@ -91,10 +92,18 @@ export interface FacePhotoQuestion extends BaseQuestion {
 
 export type Question = TextQuestion | MultipleChoiceQuestion | RatingQuestion | PhotoQuestion | DynamicEntryQuestion | TonguePhotoQuestion | FacePhotoQuestion;
 
+export interface QuestionGroup {
+  id: string;
+  title: string;
+  description?: string;
+  questions: Question[];
+}
+
 export interface SurveySection {
   id: string;
   title: string;
   description?: string;
+  questionGroups?: QuestionGroup[];
   questions: Question[];
 }
 

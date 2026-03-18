@@ -7,7 +7,7 @@ import QuestionRenderer from './QuestionRenderer'
 import ProgressIndicator from '../ui/ProgressIndicator'
 import { mockSubmitSurvey } from '../../utils/submission'
 import { saveSubmittedSurvey } from '../../utils/localStorage'
-import { surveyApi, SurveySubmissionData, ocrApi } from '../../services/api'
+import { surveyApi, SurveySubmissionData } from '../../services/api'
 import { useMobileCamera } from '../../hooks/useMobileCamera'
 import { PlatformUtil } from '../../utils/platform'
 
@@ -30,12 +30,6 @@ const SurveyForm: React.FC = () => {
   const [submissionTime, setSubmissionTime] = useState<string | null>(null)
   const [isGeneratingNumber, setIsGeneratingNumber] = useState(false)
   const [numberError, setNumberError] = useState<string | null>(null)
-  const [isOcrProcessing, setIsOcrProcessing] = useState(false)
-  const [ocrError, setOcrError] = useState<string | null>(null)
-  const [ocrResult, setOcrResult] = useState<OcrResultState | null>(null)
-  const [ocrFileIds, setOcrFileIds] = useState<string[]>([])
-  const [dynamicBarcodeFields, setDynamicBarcodeFields] = useState<string[]>([])
-  const [dynamicExamCategoryFields, setDynamicExamCategoryFields] = useState<string[]>([])
   const [isNativePlatform] = useState(() => PlatformUtil.isNative())
 
   const { cameraState, capturePhoto, requestPermissions } = useMobileCamera()
@@ -48,23 +42,53 @@ const SurveyForm: React.FC = () => {
   }, [])
 
   // 生成问卷编号
-  const generateSurveyNumber = async () => {
+  const generateSurveyNumber = async (retryCount = 0) => {
     setIsGeneratingNumber(true)
     setNumberError(null)
 
     try {
       console.log('🔢 开始生成问卷编号...')
+      console.log('🌐 正在请求API地址:', PlatformUtil.getApiBaseUrl())
       const result = await surveyApi.generateNumber()
 
       if (result.success && result.data) {
         setSurveyNumber(result.data.surveyNumber)
         console.log('✅ 问卷编号生成成功:', result.data.surveyNumber)
       } else {
-        throw new Error(result.error || '编号生成失败')
+        const errorMsg = result.error || '编号生成失败'
+        console.error('❌ 编号生成失败:', errorMsg)
+        
+        // APP端自动重试一次
+        if (retryCount < 1) {
+          console.log('🔄 准备重试...')
+          setTimeout(() => generateSurveyNumber(retryCount + 1), 2000)
+          return
+        }
+        
+        setNumberError(errorMsg)
       }
     } catch (error) {
       console.error('❌ 编号生成失败:', error)
-      setNumberError(error instanceof Error ? error.message : '编号生成失败，请重试')
+      
+      // 网络错误时提供更详细的提示
+      const errorMessage = error instanceof Error ? error.message : '编号生成失败，请重试'
+      const apiUrl = PlatformUtil.getApiBaseUrl()
+      let userMessage = errorMessage
+      
+      if (errorMessage.includes('Failed to fetch') || errorMessage.includes('network')) {
+        userMessage = `网络连接失败！请确认：1. 服务器已启动；2. 能访问 ${apiUrl}`
+      } else if (errorMessage.includes('timeout') || errorMessage.includes('Timeout')) {
+        userMessage = `请求超时！请确认服务器已启动并可访问 ${apiUrl}`
+      }
+      
+      // APP端自动重试一次
+      if (retryCount < 1) {
+        console.log('🔄 网络错误，准备重试...')
+        setTimeout(() => generateSurveyNumber(retryCount + 1), 3000)
+        return
+      }
+      
+      setNumberError(userMessage)
     } finally {
       setIsGeneratingNumber(false)
     }
@@ -94,7 +118,10 @@ const SurveyForm: React.FC = () => {
 
   // 验证所有必填字段
   const validateRequiredFields = async () => {
-    const allQuestions = survey.sections.flatMap(section => section.questions)
+    const allQuestions = survey.sections.flatMap(section => [
+      ...(section.questionGroups?.flatMap(group => group.questions) || []),
+      ...section.questions
+    ])
     const requiredQuestions = allQuestions.filter(q => q.required)
     const currentValues = getValues()
     const missingFields: string[] = []
@@ -163,9 +190,6 @@ const SurveyForm: React.FC = () => {
 
   const normalizeExamCategory = (value: string) => {
     const s = (value || '').trim()
-    if (!s) return ''
-    if (/(肠|汤|湯|扬|揚)/.test(s) || /(肠|汤|湯|扬|揚).{0,2}镜/.test(s) || /(肠镜|汤镜|湯镜|扬镜|揚镜)/.test(s)) return '无痛肠镜'
-    if (/(胃|周|用|问).{0,2}镜/.test(s) || /胃/.test(s)) return '无痛胃镜'
     return s
   }
 
@@ -176,23 +200,19 @@ const SurveyForm: React.FC = () => {
   }
 
   const deriveCategoriesFromText = (text?: string, lines?: string[]) => {
-    const src = `${text || ''}\n${(lines || []).join('\n')}`
-    const out: string[] = []
-    if (/(肠|汤|湯|扬|揚).{0,2}镜|肠镜|汤镜|湯镜|扬镜|揚镜/.test(src)) out.push('无痛肠镜')
-    if (/(胃|周|用|问).{0,2}镜|胃镜/.test(src)) out.push('无痛胃镜')
-    return out
+    return []
   }
 
   const deriveBarcodesFromText = (text?: string, lines?: string[]) => {
     const src = `${text || ''}\n${(lines || []).join('\n')}`
-    const matches = Array.from(src.matchAll(/\b\d{10,14}\b/g)).map(m => m[0])
+    // 仅提取符合后端规则的条码号：11 位数字，且以 202X 开头
+    const matches = Array.from(src.matchAll(/\b202[0-9]\d{7}\b/g)).map(m => m[0])
     return uniqStable(matches)
   }
 
   const prioritizeCategories = (cats: string[]) => {
-    const hasC = cats.includes('无痛肠镜')
-    const hasW = cats.includes('无痛胃镜')
-    if (hasC && hasW) return ['无痛肠镜', '无痛胃镜']
+    // Preserve the original order provided by OCR/backend so that
+    // exam categories and barcodeIds maintain a 1:1 mapping by index.
     return cats
   }
 
@@ -225,173 +245,6 @@ const SurveyForm: React.FC = () => {
       })
       return updated
     })
-  }
-
-  const handleOcrCapture = async () => {
-    setOcrError(null)
-    setIsOcrProcessing(true)
-
-    try {
-      if (!isNativePlatform) {
-        throw new Error('请在移动端应用中使用快速识别功能')
-      }
-
-      if (cameraState.hasPermission !== true) {
-        const granted = await requestPermissions()
-        if (!granted) {
-          throw new Error('需要相机权限以继续拍照')
-        }
-      }
-
-      const photo = await capturePhoto()
-      if (!photo) {
-        return
-      }
-
-      const result = await ocrApi.extractFromImage(photo.blob, `${photo.id}.jpg`)
-      if (!result.success || !result.data) {
-        throw new Error(result.error || 'OCR 识别失败')
-      }
-
-      const { fields = {}, extras, rawText = '', lines, ocrFileId } = result.data
-      const triggeredFields: string[] = []
-      
-      // Store OCR file ID if provided
-      if (ocrFileId) {
-        setOcrFileIds(prev => {
-          if (!prev.includes(ocrFileId)) {
-            return [...prev, ocrFileId]
-          }
-          return prev
-        })
-      }
-
-      if (fields.name) {
-        setValue('name', fields.name, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('name')
-      }
-
-      if (fields.gender) {
-        setValue('gender', fields.gender, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('gender')
-      }
-
-      if (fields.age) {
-        setValue('age', fields.age, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('age')
-      }
-
-      if (fields.hospitalName) {
-        setValue('hospital-name', fields.hospitalName, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('hospital-name')
-      }
-
-      if (extras?.caseNumber) {
-        setValue('outpatient-number', extras.caseNumber, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('outpatient-number')
-      }
-
-      let normalizedCategories: string[] = []
-      const candidates: string[] = []
-      const currentAll = getValues() as Record<string, any>
-      if (currentAll['exam-category']) {
-        candidates.push(String(currentAll['exam-category']))
-      }
-      Object.keys(currentAll)
-        .filter((k) => /^exam-category-\d+$/.test(k))
-        .sort((a, b) => {
-          const ai = parseInt(a.split('-').pop() || '0', 10)
-          const bi = parseInt(b.split('-').pop() || '0', 10)
-          return ai - bi
-        })
-        .forEach((k) => {
-          const v = currentAll[k]
-          if (v) candidates.push(String(v))
-        })
-
-      clearDynamicFields('exam-category')
-      clearDynamicFields('barcode-id')
-
-      if (extras?.checkCategories && Array.isArray(extras.checkCategories) && extras.checkCategories.length > 0) {
-        candidates.push(...(extras.checkCategories as string[]))
-      } else if (extras?.checkCategory) {
-        candidates.push(String(extras.checkCategory))
-      }
-      candidates.push(...deriveCategoriesFromText(rawText, lines))
-      normalizedCategories = normalizeCategories(candidates)
-      normalizedCategories = prioritizeCategories(normalizedCategories)
-
-      if (normalizedCategories.length > 0) {
-        const newExamFieldIds: string[] = ['exam-category']
-        setValue('exam-category', normalizedCategories[0], { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push('exam-category')
-        if (normalizedCategories[1]) {
-          const secondId = 'exam-category-2'
-          setValue(secondId, normalizedCategories[1], { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-          triggeredFields.push(secondId)
-          newExamFieldIds.push(secondId)
-        }
-        setDynamicExamCategoryFields(newExamFieldIds)
-      } else {
-        setDynamicExamCategoryFields([])
-      }
-
-      let allBarcodes: string[] = []
-      if (extras?.barcodeIds && Array.isArray(extras.barcodeIds) && extras.barcodeIds.length > 0) {
-        allBarcodes = uniqStable((extras.barcodeIds as string[]).map((b) => (b || '').trim()).filter(Boolean))
-      } else if (extras?.barcodeId) {
-        allBarcodes = [String(extras.barcodeId)]
-      }
-      const textBarcodes = deriveBarcodesFromText(rawText, lines)
-      allBarcodes = uniqStable([...(allBarcodes || []), ...textBarcodes])
-
-      const barcodeFieldIds: string[] = []
-      if (normalizedCategories.length > 0) {
-        const used = new Set<string>()
-        normalizedCategories.forEach((_, index) => {
-          const fieldId = index === 0 ? 'barcode-id' : `barcode-id-${index + 1}`
-          barcodeFieldIds.push(fieldId)
-          const bv = index < allBarcodes.length ? allBarcodes[index] : undefined
-          if (bv && !used.has(bv)) {
-            used.add(bv)
-            setValue(fieldId, bv, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-            triggeredFields.push(fieldId)
-          } else {
-            setValue(fieldId, undefined, { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-          }
-        })
-      } else if (allBarcodes.length > 0) {
-        const fieldId = 'barcode-id'
-        barcodeFieldIds.push(fieldId)
-        setValue(fieldId, allBarcodes[0], { shouldDirty: true, shouldValidate: true, shouldTouch: true })
-        triggeredFields.push(fieldId)
-      }
-      setDynamicBarcodeFields(barcodeFieldIds)
-
-      if (triggeredFields.length > 0) {
-        await trigger(triggeredFields as any)
-      }
-
-      setOcrResult({
-        rawText,
-        fields,
-        extras: {
-          ...(extras || {}),
-          checkCategories: (typeof normalizedCategories !== 'undefined' ? normalizedCategories : []),
-          ...(Array.isArray(normalizedCategories) && normalizedCategories.length > 0 ? { checkCategory: normalizedCategories[0] } : {}),
-          ...(typeof allBarcodes !== 'undefined' && allBarcodes.length > 0
-            ? { barcodeIds: allBarcodes, barcodeId: allBarcodes[0] }
-            : { barcodeIds: [] }),
-        },
-        lines,
-      })
-    } catch (error: any) {
-      console.error('OCR 识别失败:', error)
-      const message = error?.message || 'OCR 识别失败，请重试'
-      setOcrError(message)
-    } finally {
-      setIsOcrProcessing(false)
-    }
   }
 
   const handleNext = () => {
@@ -497,6 +350,7 @@ const SurveyForm: React.FC = () => {
       const cleanedResponses = { ...data }
       delete cleanedResponses['tongue-photos']
       delete cleanedResponses['face-photos']
+      delete cleanedResponses['gas-collection-photos']
 
       const response: SurveyResponse = {
         surveyId: survey.id,
@@ -515,8 +369,7 @@ const SurveyForm: React.FC = () => {
         metadata: {
           userAgent: navigator.userAgent,
           completionTime: Date.now() - (window as any).surveyStartTime || 0,
-          deviceInfo: `${navigator.platform} - ${navigator.language}`,
-          ocrfileIds: ocrFileIds  // Include OCR file IDs
+          deviceInfo: `${navigator.platform} - ${navigator.language}`
         }
       }
 
@@ -669,7 +522,7 @@ const SurveyForm: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={generateSurveyNumber}
+                onClick={() => generateSurveyNumber(0)}
                 className="text-blue-600 hover:text-blue-800 text-sm underline"
               >
                 重试
@@ -681,121 +534,6 @@ const SurveyForm: React.FC = () => {
               <span className="text-blue-700 font-medium">问卷编号：{surveyNumber}</span>
             </div>
           ) : null}
-        </div>
-      </div>
-
-      {/* OCR 快速识别 */}
-      <div className="mb-8">
-        <div className="bg-white border border-gray-200 rounded-lg shadow-sm p-4 space-y-4">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">快速识别并自动填写</h3>
-            <p className="text-sm text-gray-600 mt-1">
-              拍摄检查单或就诊凭证，系统将识别姓名、性别、年龄及医院名称，自动填入表单。
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-3 space-y-3 sm:space-y-0">
-            <button
-              type="button"
-              onClick={handleOcrCapture}
-              disabled={isOcrProcessing || !isNativePlatform}
-              className="btn-primary flex items-center justify-center space-x-2 min-h-[44px] px-4 py-2 disabled:opacity-60"
-            >
-              {isOcrProcessing ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>识别中...</span>
-                </>
-              ) : (
-                <>
-                  <span>拍照并识别</span>
-                </>
-              )}
-            </button>
-
-            {!isNativePlatform && (
-              <p className="text-sm text-gray-500">
-                请在安装后的移动端应用中使用拍照识别功能。
-              </p>
-            )}
-
-            {cameraState.error && (
-              <p className="text-sm text-red-600">
-                {cameraState.error}
-              </p>
-            )}
-          </div>
-
-          {ocrError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
-              {ocrError}
-            </div>
-          )}
-
-          {ocrResult && (
-            <div className="bg-gray-50 border border-gray-200 rounded-md p-3 space-y-2">
-              <div>
-                <h4 className="text-sm font-medium text-gray-700">已识别信息</h4>
-              </div>
-              <ul className="text-sm text-gray-600 space-y-1">
-                {ocrResult.fields.name && (
-                  <li>
-                    <span className="font-medium text-gray-700">姓名：</span>
-                    {ocrResult.fields.name}
-                    {ocrResult.extras?.caseNumber ? `（${ocrResult.extras.caseNumber}）` : ''}
-                  </li>
-                )}
-                {ocrResult.fields.gender && (
-                  <li>
-                    <span className="font-medium text-gray-700">性别：</span>
-                    {ocrResult.fields.gender === 'male' ? '男' : ocrResult.fields.gender === 'female' ? '女' : ocrResult.fields.gender}
-                  </li>
-                )}
-                {ocrResult.fields.age && (
-                  <li><span className="font-medium text-gray-700">年龄：</span>{ocrResult.fields.age}</li>
-                )}
-                {ocrResult.fields.hospitalName && (
-                  <li><span className="font-medium text-gray-700">医院：</span>{ocrResult.fields.hospitalName}</li>
-                )}
-                {ocrResult.extras?.checkCategories && Array.isArray(ocrResult.extras.checkCategories) && ocrResult.extras.checkCategories.length > 0 && (
-                  ocrResult.extras.checkCategories.map((category: string, index: number) => (
-                    <li key={index}>
-                      <span className="font-medium text-gray-700">
-                        {index === 0 ? '检查类别' : `检查类别（${index + 1}）`}：
-                      </span>
-                      {category}
-                    </li>
-                  ))
-                )}
-                {!ocrResult.extras?.checkCategories && ocrResult.extras?.checkCategory && (
-                  <li><span className="font-medium text-gray-700">检查类别：</span>{ocrResult.extras.checkCategory}</li>
-                )}
-                {/* 排队号已移除，不再展示 */}
-                {ocrResult.extras?.barcodeIds && Array.isArray(ocrResult.extras.barcodeIds) && ocrResult.extras.barcodeIds.length > 0 && (
-                  ocrResult.extras.barcodeIds.map((barcodeId: string, index: number) => (
-                    <li key={index}>
-                      <span className="font-medium text-gray-700">
-                        {index === 0 ? '条码编号' : `条码编号（${index + 1}）`}：
-                      </span>
-                      {barcodeId}
-                    </li>
-                  ))
-                )}
-                {!ocrResult.extras?.barcodeIds && ocrResult.extras?.barcodeId && (
-                  <li><span className="font-medium text-gray-700">条码编号：</span>{ocrResult.extras.barcodeId}</li>
-                )}
-              </ul>
-
-              {ocrResult.rawText && (
-                <details className="text-xs text-gray-500">
-                  <summary className="cursor-pointer text-gray-600">查看 OCR 原文</summary>
-                  <pre className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-500">
-                    {ocrResult.rawText}
-                  </pre>
-                </details>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
@@ -830,6 +568,27 @@ const SurveyForm: React.FC = () => {
 
           {/* Questions */}
           <div className="space-y-6">
+            {/* Render question groups */}
+            {currentSection.questionGroups?.map((group) => (
+              <div key={group.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                <h3 className="text-lg font-medium text-gray-800 mb-4">{group.title}</h3>
+                <div className="space-y-4">
+                  {group.questions.map((question) => (
+                    <QuestionRenderer
+                      key={question.id}
+                      question={question}
+                      register={register}
+                      setValue={setValue}
+                      watch={watch}
+                      errors={errors}
+                      photos={photos}
+                      onPhotosChange={handlePhotosChange}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            {/* Render regular questions */}
             {currentSection.questions.map((question) => (
               <QuestionRenderer
                 key={question.id}

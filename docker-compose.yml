@@ -1,9 +1,9 @@
 # Docker Compose 配置文件
-# 项目名称：医疗问卷调查系统
+# 项目名称：医疗问卷调查系�?
 name: medical-survey
 
 services:
-  # MongoDB 数据库
+  # MongoDB 数据�?
   mongodb:
     image: mongo:7.0
     container_name: medical-survey-mongodb
@@ -11,11 +11,11 @@ services:
     environment:
       MONGO_INITDB_DATABASE: medical-survey
     volumes:
-      # 使用本地目录持久化（便于备份和迁移）
+      # 使用�?地目录持久化（便于�?�份和迁移）
       - ./server/mongodb/data:/data/db
       - ./server/mongodb/config:/data/configdb
     ports:
-      - "27018:27017"  # 外部端口改为 27018，避免与本地 MongoDB 冲突
+      - "27018:27017"  # 外部�?口改�? 27018，避免与�?�? MongoDB 冲突
     networks:
       - medical-network
     healthcheck:
@@ -24,7 +24,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # Python 后端服务
+  # Python 后�??服务
   backend:
     build:
       context: ./server/python-segmentation
@@ -35,17 +35,17 @@ services:
       - FLASK_APP=app.py
       - FLASK_ENV=production
       - PYTHONUNBUFFERED=1
-      # MongoDB 连接（使用服务名）
+      # MongoDB 连接（使用服务名�?
       - MONGODB_URI=mongodb://mongodb:27017/medical-survey
-      # 管理员账号
+      # 管理员账�?
       - ADMIN_USERNAME=admin
       - ADMIN_PASSWORD=admin123
     ports:
-      - "4107:5001"  # 映射到外网端口 4107
+      - "8580:5001"  # 映射到�?�网�?�?85807
     volumes:
-      # 持久化上传文件
+      # 持久化上传文�?
       - ./server/uploads:/app/uploads
-      # 持久化模型文件（如果本地有）
+      # 持久化模型文件（如果�?地有�?
       - ./server/python-segmentation/models:/app/models
     networks:
       - medical-network
@@ -63,7 +63,7 @@ networks:
   medical-network:
     driver: bridge
 
-# 注意：所有数据现在都存储在本地目录中
+# 注意：所有数�?现在都存储在�?地目录中
 # - MongoDB数据: ./server/mongodb/data
 # - MongoDB配置: ./server/mongodb/config
 # - 上传文件: ./server/uploads

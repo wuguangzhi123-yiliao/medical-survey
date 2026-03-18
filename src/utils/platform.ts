@@ -19,6 +19,25 @@ export class PlatformUtil {
   }
 
   /**
+   * 检测是否在模拟器中运行
+   */
+  static isEmulator(): boolean {
+    const userAgent = navigator.userAgent.toLowerCase();
+    const isCapacitor = typeof window !== 'undefined' && (window as any).Capacitor !== undefined;
+    
+    // Capacitor Android 环境默认使用模拟器地址
+    if (isCapacitor && this.isAndroid()) {
+      return true;
+    }
+    
+    return (
+      userAgent.includes('sdk') ||
+      userAgent.includes('emulator') ||
+      userAgent.includes('android studio')
+    );
+  }
+
+  /**
    * 是否为 iOS
    */
   static isIOS(): boolean {
@@ -44,53 +63,39 @@ export class PlatformUtil {
    * 根据平台返回不同的 API 地址
    */
   static getApiBaseUrl(): string {
-    const LOCAL_WEB_API = 'http://127.0.0.1:5001/api';
-    const LOCAL_ANDROID_EMULATOR_API = 'http://10.0.2.2:5001/api';
-    const DEFAULT_REMOTE_API = 'http://192.168.1.27:5001/api';
+    const EMULATOR_API = 'http://10.0.2.2:8580/api';
+    const LAN_IP_API = 'http://192.168.1.14:8580/api';
+    const DEFAULT_REMOTE_API = 'http://120.55.248.25:8580/api';
 
     const viteEnv = import.meta.env;
     const androidLanApi = viteEnv.VITE_ANDROID_LAN_API_URL;
-    const iosLanApi = viteEnv.VITE_IOS_LAN_API_URL;
-    const nativeFallbackApi = viteEnv.VITE_NATIVE_API_URL;
-    const webLanApi = viteEnv.VITE_WEB_LAN_API_URL;
+
+    // 开发环境（Vite dev server）使用代理
+    if (viteEnv.DEV) {
+      return '/api';
+    }
 
     // 原生端优先，便于移动端调试
     if (this.isNative()) {
-      if (this.isAndroid()) {
-        // 优先使用环境变量配置
-        if (androidLanApi) {
-          return androidLanApi;
-        }
-        // Android 真机和模拟器都使用局域网 IP（确保服务器在局域网中可访问）
-        return DEFAULT_REMOTE_API;
+      // Android 优先使用环境变量配置
+      if (androidLanApi) {
+        console.log('📡 使用配置的 Android 局域网 API:', androidLanApi);
+        return androidLanApi;
       }
 
-      if (this.isIOS()) {
-        if (iosLanApi) {
-          return iosLanApi;
-        }
-        // iOS 默认使用局域网 IP
-        return DEFAULT_REMOTE_API;
+      // Android 模拟器：优先尝试局域网 IP（更稳定）
+      if (this.isEmulator()) {
+        console.log('📡 使用局域网 API:', LAN_IP_API);
+        return LAN_IP_API;
       }
 
-      if (nativeFallbackApi) {
-        return nativeFallbackApi;
-      }
-
+      // Android 真机使用远程地址
+      console.log('📡 使用远程 API:', DEFAULT_REMOTE_API);
       return DEFAULT_REMOTE_API;
     }
 
-    // Web 端再读取环境变量（若存在）
-    const envApiUrl = viteEnv.VITE_API_URL;
-    if (envApiUrl) {
-      return envApiUrl as string;
-    }
-
-    if (webLanApi) {
-      return webLanApi;
-    }
-
     // Web 端默认
+    console.log('📡 使用 Web API:', DEFAULT_REMOTE_API);
     return DEFAULT_REMOTE_API;
   }
 

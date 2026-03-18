@@ -826,6 +826,69 @@ const SurveyDetailView: React.FC<SurveyDetailViewProps> = ({
           </div>
         </div>
 
+        {/* 舌象照片预览区域（按问卷整体汇总） */}
+        <div className="bg-white rounded-lg shadow-sm border mb-8">
+          <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+              <Camera className="w-5 h-5 text-gray-500 mr-2" />
+              舌象照片预览
+            </h2>
+            <span className="text-sm text-gray-500">
+              共 {submission.photos.filter(p => p.questionId === 'tongue-photo').length} 张
+            </span>
+          </div>
+          <div className="px-6 py-4">
+            {submission.photos.filter(p => p.questionId === 'tongue-photo').length > 0 ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {submission.photos
+                  .filter(p => p.questionId === 'tongue-photo')
+                  .map((photo, index) => (
+                    <div
+                      key={photo.id}
+                      className="relative group cursor-pointer"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        openImageViewer(
+                          submission.photos.filter(p => p.questionId === 'tongue-photo'),
+                          index
+                        )
+                      }}
+                    >
+                      {(photo.dataUrl || photo.url) ? (
+                        <img
+                          src={
+                            photo.dataUrl && photo.dataUrl.startsWith('data:')
+                              ? photo.dataUrl
+                              : photo.url
+                                ? `${API_ORIGIN}${photo.url}`
+                                : photo.dataUrl && photo.dataUrl.startsWith('/')
+                                  ? `${API_ORIGIN}${photo.dataUrl}`
+                                  : photo.dataUrl || ''
+                          }
+                          alt={`舌象照片 ${index + 1}`}
+                          className="w-full h-32 object-cover rounded-lg border border-gray-200 hover:opacity-90 transition-opacity"
+                        />
+                      ) : (
+                        <div className="w-full h-32 bg-gray-200 rounded-lg border border-gray-300 flex items-center justify-center">
+                          <span className="text-xs text-gray-500">无图片数据</span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all rounded-lg flex items-center justify-center pointer-events-none">
+                        <Eye className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                <Camera className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                <p className="text-sm">暂无舌象照片</p>
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* 问卷内容 */}
         <div className="space-y-8">
           {survey.sections.map((section, sectionIndex) => (

@@ -1,46 +1,14 @@
-# ==================== Flask Web 框架 ====================
 flask==3.0.0
 flask-cors==4.0.0
-
-# ==================== 基础依赖 ====================
 numpy==1.26.4
 pillow==11.0.0
 imageio==2.36.1
-scikit-learn>=1.5.0  # 确保使用兼容的 scikit-learn 版本，避免依赖冲突
-
-# ==================== 图像处理 ====================
-# opencv-python>=4.8.0  # 如果不需要图像处理可以注释掉
-
-# ==================== HTTP 代理与集成 ====================
+scikit-learn>=1.5.0  
 requests>=2.31.0
-
-# ==================== MongoDB 驱动 ====================
 pymongo>=4.7.0
-
-# ==================== 辅助工具 ====================
 colorama==0.4.6
 cnocr==2.2.2
-
-# ==================== 依赖冲突修复 ====================
-# 修复 fastapi 和 transformers 的间接依赖冲突
-# 注意：项目使用 Flask，不使用 FastAPI。FastAPI 和 transformers 是通过其他包间接引入的
-# 方案1：约束依赖版本（推荐，最安全）
-anyio>=3.7.1,<4.0.0  # 满足 fastapi 0.104.1 的要求
-huggingface-hub>=0.34.0,<1.0.0  # 满足 transformers 4.56.2 的要求
-# 方案2：如需使用新版本依赖，可升级 fastapi 和 transformers（取消下面的注释）
-# fastapi>=0.115.0  # 支持 anyio 4.x
-# transformers>=4.40.0  # 支持 huggingface-hub 1.x
-# anyio>=4.0.0  # 仅在使用方案2时启用
-# huggingface-hub>=1.0.0  # 仅在使用方案2时启用
-
-# ==================== YOLOv8 标签检测（可选） ====================
-# 用于 OCR 预处理：先检测标签区域，再对裁剪后的区域进行 OCR，提高识别准确率
-# 如果不需要此功能，可以注释掉以下依赖
-# 注意：ultralytics 会自动安装 torch 和 torchvision
+anyio>=3.7.1,<4.0.0  
+huggingface-hub>=0.34.0,<1.0.0 
 ultralytics>=8.3.0
-opencv-python>=4.8.0  # YOLOv8 需要 OpenCV
-
-# ==================== 说明 ====================
-# 已移除的依赖（人脸分割功能相关，不再需要）:
-# - facer (FARL 人脸分割库)
-# - timm, imutils, matplotlib (FARL 相关依赖)
+opencv-python>=4.8.0 

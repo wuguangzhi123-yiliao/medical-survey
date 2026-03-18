@@ -136,3 +136,30 @@ output.json
 # CocoaPods (iOS)
 Pods/
 Podfile.lock
+
+# MongoDB data
+server/mongodb/
+*.wt
+mongod.lock
+WiredTiger
+WiredTiger.turtle
+WiredTigerHS.wt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+*.egg-info/
+
+# Uploads
+server/uploads/
+!server/uploads/.gitkeep
+
+# Build outputs
+*.bat
+*.sh
+
+# Null file
+nul
