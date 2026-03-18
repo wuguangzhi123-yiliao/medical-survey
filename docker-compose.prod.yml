@@ -1,0 +1,80 @@
+# Docker Compose 配置文件 - 生产环境部署
+# 项目名称：医疗问卷调查系统
+name: medical-survey
+
+services:
+  # MongoDB 数据库
+  mongodb:
+    image: mongo:7.0
+    container_name: medical-survey-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: medical-survey
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    ports:
+      - "27018:27017"
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Python 后端服务
+  backend:
+    build:
+      context: ./server/python-segmentation
+      dockerfile: Dockerfile
+    container_name: medical-survey-backend
+    restart: unless-stopped
+    environment:
+      - FLASK_APP=app.py
+      - FLASK_ENV=production
+      - PYTHONUNBUFFERED=1
+      # MongoDB 连接（使用服务名）
+      - MONGODB_URI=mongodb://mongodb:27017/medical-survey
+      # 管理员账号
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=admin123
+    ports:
+      - "8580:5001"
+    volumes:
+      - uploads:/app/uploads
+    networks:
+      - medical-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # 前端 Nginx 服务
+  frontend:
+    image: nginx:alpine
+    container_name: medical-survey-frontend
+    restart: unless-stopped
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "3000:80"
+    networks:
+      - medical-network
+    depends_on:
+      - backend
+
+networks:
+  medical-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+  uploads:
