@@ -65,7 +65,7 @@ export class PlatformUtil {
   static getApiBaseUrl(): string {
     const EMULATOR_API = 'http://10.0.2.2:8580/api';
     const LAN_IP_API = 'http://192.168.1.14:8580/api';
-    const DEFAULT_REMOTE_API = 'http://127.0.0.1:8580/api';
+    const DEFAULT_REMOTE_API = 'http://182.45.244.122:8580/api';
 
     const viteEnv = import.meta.env;
     const androidLanApi = viteEnv.VITE_ANDROID_LAN_API_URL;
